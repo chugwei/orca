@@ -11,9 +11,12 @@ export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
   return entry.kind !== 'access' && !entry.read
 }
 
-/** Shown under Unreads: a to-do always is, news only while unread. */
+/**
+ * Shown under Unreads: a to-do always is, and so is a bot's item while it is in Needs you, read or not (its
+ * bot's Home counts it until it is answered); other news only while unread.
+ */
 export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean {
-  return entry.kind === 'access' || entry.todo === true || !entry.read
+  return entry.kind === 'access' || entry.kind === 'item' || entry.todo === true || !entry.read
 }
 
 /** A live agent turn (a failed main agent with subagents still running) keeps its row until it settles. */

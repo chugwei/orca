@@ -6,6 +6,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemGroupOf } from '../../../../../shared/bots/bot-item-groups'
 import {
   botItemMarkKeysByBot,
   type BotItemActivityMark
@@ -53,6 +54,21 @@ export function withBotItemsNeedingYou(
     next.delete(key)
   }
   return next
+}
+
+/**
+ * A bot's read list as the inbox takes it: `items`, its Needs you group (what its Home counts: not snoozed, not
+ * stale), which the inbox lists; `open`, every item still in Needs you, whose marks are kept.
+ */
+export function botItemsInNeedsYou(
+  read: readonly BotItem[],
+  staleDays: number | null,
+  now: number
+): { items: BotItem[]; open: BotItem[] } {
+  return {
+    items: read.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you'),
+    open: read.filter((item) => item.status === 'needs_you')
+  }
 }
 
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
