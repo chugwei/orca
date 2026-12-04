@@ -92,17 +92,9 @@ export async function admitStructuredAgentSessionSend(
     })
     targetSelection = undefined
   }
-  // A steer belongs to the child already running this turn; retain the draft selection for the
-  // next normal send but never route the steer through a different agent.
-  if (
-    targetSelection &&
-    params.delivery !== 'queue-if-active' &&
-    (await ctx.currentWork?.())?.working() === true
-  ) {
-    targetSelection = undefined
-  }
   // The chat's own agent with nothing of its own, into an empty queue, is an ordinary send: it has
   // no switch for a card to carry across a crash, so it skips the queue as sends did before picks.
+  // Checked first, so a steer naming its own agent never reads the turn.
   if (
     targetSelection &&
     targetSelection.agent === record?.provider &&
@@ -110,6 +102,15 @@ export async function admitStructuredAgentSessionSend(
     !targetSelection.permissionMode &&
     !pendingSwitch &&
     ctx.journal.queuedMessages.waitingCount() === 0
+  ) {
+    targetSelection = undefined
+  }
+  // A steer belongs to the child already running this turn; retain the draft selection for the
+  // next normal send but never route the steer through a different agent.
+  if (
+    targetSelection &&
+    params.delivery !== 'queue-if-active' &&
+    (await ctx.currentWork?.())?.working() === true
   ) {
     targetSelection = undefined
   }
