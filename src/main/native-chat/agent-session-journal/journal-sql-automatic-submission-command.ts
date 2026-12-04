@@ -83,6 +83,16 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   ) {
     return empty({ kind: 'waiting' })
   }
+  const pick = selection.cardPicksApply ? card.targetSelection : undefined
+  const resolved = selection.picksResolved
+  if (
+    pick &&
+    resolved &&
+    pick.agent !== resolved.agent &&
+    !resolved.picks.some(([id, json]) => id === card.messageId && json === JSON.stringify(pick))
+  ) {
+    return empty({ kind: 'needs-resolution', messageId: card.messageId, targetSelection: pick })
+  }
   // A guarded host passed exactly this card; any other, or an edited one, goes back to its guard.
   const { admitted } = automatic
   if (

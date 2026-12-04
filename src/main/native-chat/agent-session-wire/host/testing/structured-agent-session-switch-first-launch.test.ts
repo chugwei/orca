@@ -78,7 +78,7 @@ it('keeps the switch when its first launch fails, shows why, and recovers by Ret
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
 })
 
-it('never makes Stop wait on a pick resolving its account, and a late account stages nothing', async () => {
+it('never makes Stop wait on a pick resolving its account, and keeps the pick a waiting card meanwhile', async () => {
   let release: (home: typeof codexHome) => void = () => {}
   const resolving = new Promise<typeof codexHome>((resolve) => (release = resolve))
   const resolveSwitchAccountHome = vi.fn(() => resolving)
@@ -96,33 +96,19 @@ it('never makes Stop wait on a pick resolving its account, and a late account st
   await current.settleAccepted(running, 'running')
   await eventually(() => expect(resolveSwitchAccountHome).toHaveBeenCalled())
 
-  // Stop answers while the account is still being read, and later sends no longer wait on it.
+  // Stop answers while the account is still being read: nothing was claimed for it to wait on.
   expect(await current.stop()).toMatchObject({ ok: true })
   const before = current.dispatch.mock.calls.length
-  // A failed read of the stale pick parks delivery; it never fails the next send instead.
   const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
-  const stale = session.pickResolving
-  const read = session.journal.reads.submission.bind(session.journal.reads)
-  let failures = 0
-  vi.spyOn(session.journal.reads, 'submission').mockImplementation(async (id) => {
-    if (id === stale && failures < 2) {
-      failures++
-      throw new Error('busy')
-    }
-    return read(id)
-  })
-  const next = current.send('Still on Claude', undefined, { targetSelection: { agent: 'claude' } })
-  expect(await next.result).toMatchObject({ ok: true })
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-  expect(failures).toBe(2)
-  release(codexHome)
-  await eventually(() =>
-    expect(
-      current.host.collaboratorsForTests().sessions.get(SESSION)?.pickResolving
-    ).toBeUndefined()
-  )
-  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+  expect(session.pickResolving).toBeUndefined()
   expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
+  const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  expect(page.ok && page.page.queuedMessages?.[0]).toMatchObject({ state: 'waiting' })
+
+  // Once the account lands, the pick is claimed and switches the chat in one step.
+  release(codexHome)
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 })
 
 it('holds a pick whose account fails and never reports its send as admitted', async () => {

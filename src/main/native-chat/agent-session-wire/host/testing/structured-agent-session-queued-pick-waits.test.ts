@@ -80,6 +80,43 @@ it('wakes a pick that waited on a dispatch once the dispatch settles with no cha
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 })
 
+it('stages nothing when work opens while a pick reads its account, then switches once it is done', async () => {
+  let dispatchOpen = false
+  const hasOpenDispatch = vi.fn(() => dispatchOpen)
+  let release: (home: typeof codexHome) => void = () => {}
+  const resolveSwitchAccountHome = vi.fn(
+    () => new Promise<typeof codexHome>((resolve) => (release = resolve))
+  )
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: {
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome,
+      hasOpenDispatch
+    }
+  })
+  const current = rig
+  const before = current.dispatch.mock.calls.length
+  const picked = await current.send('On Codex', undefined, { targetSelection: { agent: 'codex' } })
+    .result
+  expect(picked).toMatchObject({ ok: true, value: { queued: {} } })
+  await eventually(() => expect(resolveSwitchAccountHome).toHaveBeenCalled())
+  // A task arrives for Claude while the Codex account is still being read.
+  dispatchOpen = true
+  const asked = hasOpenDispatch.mock.calls.length
+  release(codexHome)
+  // The next look at the queue asks about owed work: before the claim, not after staging a switch.
+  await eventually(() => expect(hasOpenDispatch.mock.calls.length).toBeGreaterThan(asked))
+  expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
+  expect(current.dispatch.mock.calls).toHaveLength(before)
+
+  dispatchOpen = false
+  current.host.wakePicksWaitingOnWork()
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+})
+
 it('keeps a claimed pick on the card a restart returns its send to', async () => {
   const resolveSwitchAccountHome = vi.fn(() => new Promise<typeof codexHome>(() => {}))
   rig = await createQueuedMessageTestRig({

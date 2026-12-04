@@ -26,6 +26,9 @@ export type JournalAutomaticSelection = {
   cardPicksApply?: true
   /** The agent the chat runs while it owes work; cards picked for another agent wait. */
   picksWaitFor?: string
+  /** The agent the chat runs and the picks (card id, pick JSON) whose account the host resolved:
+   *  another agent's pick is claimed only once resolved, so it stages in the claim's own step. */
+  picksResolved?: { agent: string; picks: readonly (readonly [string, string])[] }
 }
 
 /** The queued card a host guard passed; a guarded claim takes only this card. */
@@ -46,6 +49,12 @@ export type JournalAutomaticSubmissionFacts = {
 export type JournalAutomaticSubmissionResult =
   | { kind: 'waiting' }
   | { kind: 'needs-custody'; source: AgentMessageSource }
+  /** The next card picks another agent whose account the host hasn't resolved yet. */
+  | {
+      kind: 'needs-resolution'
+      messageId: string
+      targetSelection: StructuredAgentSessionTargetSelection
+    }
   | { kind: 'withdrawn'; messageId: string }
   /** The claim would take a card the host's guard has not passed, or refused. */
   | {

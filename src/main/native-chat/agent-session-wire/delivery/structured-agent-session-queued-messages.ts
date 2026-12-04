@@ -16,8 +16,12 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import {
+  holdFailedQueuedPick,
+  QueuedPickResolutions,
+  stageResolvedQueuedPick
+} from './structured-agent-session-queued-pick-resolutions'
 import { pickedSendTakenBack, pickStillResolving } from './structured-agent-session-queued-pause'
-import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -63,6 +67,7 @@ const PICK_SETTLE_ATTEMPTS = 4
 
 export class StructuredAgentSessionQueuedMessageDrain {
   private readonly scheduled = new Set<string>()
+  private readonly picks = new QueuedPickResolutions()
   private disposed = false
 
   constructor(private readonly deps: QueuedMessageDrainDeps) {}
@@ -164,7 +169,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
             resolved = { error }
           }
         }
-        await this.holdFailedPick(journal, fence, claimed)
+        await holdFailedQueuedPick(journal, fence, claimed)
         landed = true
         this.deps.logger.warn(`resolving queued target ${target.agent} failed`, {
           scope: 'queued-target-selection',
@@ -198,31 +203,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
       this.deps.wakeDelivery(sessionId)
       this.schedule(sessionId)
     }
-  }
-
-  /** Takes the claimed send back and holds its card; a failed take-back throws, never runs on. */
-  private async holdFailedPick(
-    journal: StructuredAgentSessionHostSession['journal'],
-    fence: number,
-    claimed: { messageId: string; clientMessageId: string }
-  ): Promise<void> {
-    const commit = await journal.write({
-      kind: 'hold-unsent',
-      fence,
-      hold: {
-        cause: 'chatClosed',
-        select: { only: { clientMessageId: claimed.clientMessageId, fence } }
-      }
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold-unsent returns the settled newest sequence or writer failure.
-    const result = commit.value as JournalWriterSettled<number | null>
-    if ('failure' in result) {
-      throw restoreJournalSqlFailure(result.failure)
-    }
-    await journal.queuedMessages.hold({
-      messageIds: [claimed.messageId],
-      reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
-    })
   }
 
   private admitted(
@@ -285,7 +265,10 @@ export class StructuredAgentSessionQueuedMessageDrain {
         if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
           throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
         }
-        return selection
+        const agent = this.deps.getRecord(sessionId)?.provider
+        return selection.cardPicksApply && agent
+          ? { ...selection, picksResolved: { agent, picks: this.picks.resolved(session) } }
+          : selection
       },
       (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
       this.deps.submissionReceipt?.(sessionId),
@@ -299,11 +282,31 @@ export class StructuredAgentSessionQueuedMessageDrain {
       })
       throw refused?.error ?? new Error('queued message was not admitted')
     }
+    if (result.kind === 'needs-resolution') {
+      // Resolved outside the lane; the claim that follows stages it in its own step.
+      const { messageId, targetSelection: pick } = result
+      const resolveHome = async () =>
+        (await this.deps.resolveTargetSelection?.(sessionId, pick)) ?? null
+      this.picks.resolve(session, messageId, pick, resolveHome, () => this.schedule(sessionId))
+      return
+    }
     if (result.kind === 'claimed') {
       const target = this.deps.isProviderSwitchReleased?.() ? result.targetSelection : undefined
       if (target) {
         // Delivery waits on this until the pick is staged, or its send is taken back.
         session.pickResolving = result.clientMessageId
+        const resolved = this.picks.take(session, result.messageId, target)
+        if (
+          resolved &&
+          'home' in resolved &&
+          (await stageResolvedQueuedPick(this.deps, sessionId, target, result, resolved.home))
+        ) {
+          session.pickResolving = undefined
+          this.admitted(sessionId, result)
+          this.deps.wakeDelivery(sessionId)
+          return
+        }
+        // Unresolved, failed or refused: resolved again outside the lane, then staged or held.
         void this.resolvePick(sessionId, session, fence, result, target)
         return
       }
