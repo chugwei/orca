@@ -49,7 +49,7 @@ export function negotiateMobileRuntimeCapabilities(args: {
   current: () => boolean
   onReady: () => void
   onFailure: () => void
-}): void {
+}): Promise<RpcResponse> {
   void settleMobileRuntimeCapabilities(args.sendRequest, args.hostId)
     .then(() => {
       if (args.current()) {
@@ -64,6 +64,10 @@ export function negotiateMobileRuntimeCapabilities(args: {
       console.warn('[net] mobile capability negotiation could not be sent', error)
       args.onFailure()
     })
+  // Pipeline status.get right after runtime.clientCapabilities.update so server caps take effect in the same RTT.
+  const statusPromise = args.sendRequest('status.get', undefined)
+  statusPromise.catch(() => {})
+  return statusPromise
 }
 
 // An advisory: the host keeps the list, and its reply carries nothing the phone reads.

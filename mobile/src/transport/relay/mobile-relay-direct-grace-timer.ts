@@ -11,7 +11,7 @@ type DirectGraceTimerDependencies = Pick<
 
 export class MobileRelayDirectGraceTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
-  // Unknown until the path memory is read; the head start is kept meanwhile.
+  // Unknown until the path memory is read; race relay from t=0 until a direct-here path is confirmed.
   private directHeadStart: boolean | null = null
   private stopped = false
   // Monotonic counter so a connection, stop, or newer network read wins over an in-flight read.
@@ -87,7 +87,7 @@ export class MobileRelayDirectGraceTimer {
           this.dialRelay()
         }
       },
-      this.directHeadStart === false ? 0 : DIRECT_DIAL_GRACE_MS
+      this.directHeadStart === true ? DIRECT_DIAL_GRACE_MS : 0
     )
   }
 
@@ -124,7 +124,7 @@ export class MobileRelayDirectGraceTimer {
     if (this.stopped || generation !== this.pathReadGeneration) {
       return
     }
-    const wasImmediate = this.directHeadStart === false
+    const wasImmediate = this.directHeadStart !== true
     this.directHeadStart = directHere
     if (this.timer && wasImmediate !== !directHere) {
       this.clear()

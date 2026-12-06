@@ -167,9 +167,11 @@ function startHostEventRouter(
 
   const onEvent = (event: SharedClientEvent): void => {
     if (event.type === 'ready') {
-      // Events are not queued while disconnected or between a stream's end and its reopen.
+      // Skip blind catch-up invalidation when the host replayed every missed event via cursor.
       if ('replayed' in event) {
-        onReplayedReady(readyAt)
+        if (!('replayStatus' in event) || event.replayStatus !== 'resumed') {
+          onReplayedReady(readyAt)
+        }
       } else if (readyAt === 0) {
         // Answers cached before this router started were read while nothing heard the host.
         catchUp(startedAt)

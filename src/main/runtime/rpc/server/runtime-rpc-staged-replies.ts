@@ -8,6 +8,7 @@ import {
   RuntimeRpcReadStagedReplyParamsSchema,
   type RuntimeRpcStagedReplyHandle
 } from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { ClientCapabilitiesUpdate } from '../../../../shared/rpc-contract/host-management/runtime-client-capabilities-params'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RpcEnvelopeMeta, RpcRequest, RpcResponse } from '../core'
 import { errorResponse, successResponse } from '../responses/rpc-response'
@@ -26,6 +27,23 @@ export function effectiveStagedReplyCapabilities(
   return delegatedMobile && capabilities
     ? capabilities.filter((capability) => capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
     : capabilities
+}
+
+function isCapabilityString(value: string): value is RuntimeCapability {
+  return value.length > 0
+}
+
+/** Parses runtime.clientCapabilities.update for synchronous application before pipelined RPCs. */
+export function applyStagedCapabilitiesUpdate(
+  socket: { clientCapabilities?: readonly RuntimeCapability[] },
+  params: unknown,
+  delegatedMobile: boolean
+): void {
+  const parsed = ClientCapabilitiesUpdate.safeParse(params)
+  if (parsed.success) {
+    const next = parsed.data.clientCapabilities.filter(isCapabilityString)
+    socket.clientCapabilities = effectiveStagedReplyCapabilities(next, delegatedMobile) ?? next
+  }
 }
 
 /** Replies too large for one frame, held until the paired device that asked reads them in parts. */

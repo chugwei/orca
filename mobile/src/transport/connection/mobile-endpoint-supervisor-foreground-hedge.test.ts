@@ -609,4 +609,30 @@ describe('foreground relay hedge and direct probe preemption', () => {
       supervisor.stop()
     }
   })
+
+  it('cancels a foreground hedge immediately on same-millisecond inbound activity', async () => {
+    vi.useFakeTimers()
+    const logical = new TrackedInboundLogicalClient('connected', 'relay')
+    const openRelay = vi.fn(() => new FakeRelaySession('connected'))
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openRelay, directUnavailable: true })
+    )
+    await supervisor.start()
+    try {
+      supervisor.setForeground(false)
+      await vi.advanceTimersByTimeAsync(5_000)
+      supervisor.setForeground(true)
+      // Same timestamp as inboundBefore: only the onInbound subscription distinguishes this frame.
+      logical.emitInbound(logical.lastInboundAt ?? 1_000)
+      await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS + 100)
+
+      expect(openRelay).not.toHaveBeenCalled()
+      expect(logical.getGeneration()).toBe(1)
+    } finally {
+      supervisor.stop()
+    }
+  })
 })

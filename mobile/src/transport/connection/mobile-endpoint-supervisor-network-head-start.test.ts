@@ -337,4 +337,61 @@ describe('direct-grace head start across network changes', () => {
       office.supervisor.stop()
     }
   })
+
+  it('races Relay at t=0 before path memory resolves and lets direct win if it connects first', async () => {
+    vi.useFakeTimers()
+    let resolvePath!: (directHere: boolean) => void
+    const h = createHarness({
+      initialState: 'connecting',
+      lastGoodPathWasDirectHere: () =>
+        new Promise<boolean>((resolve) => {
+          resolvePath = resolve
+        })
+    })
+    try {
+      await h.supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.openRelay).toHaveBeenCalledTimes(1)
+      expect(h.logical.getActivePath()).toBe('relay')
+      resolvePath(false)
+    } finally {
+      h.supervisor.stop()
+    }
+  })
+
+  it('cancels an in-flight t=0 Relay dial when direct connects first', async () => {
+    vi.useFakeTimers()
+    const relaySession = new FakeRelaySession('connecting')
+    const h = createHarness({
+      initialState: 'connecting',
+      directHere: false,
+      openRelay: () => relaySession
+    })
+    let releaseMigrate!: () => void
+    h.logical.migrateTo.mockImplementationOnce(async (session, _path, _timeout, shouldAbort) => {
+      await new Promise<void>((resolve) => {
+        releaseMigrate = resolve
+      })
+      if (shouldAbort?.()) {
+        session.close()
+        throw new Error('migration superseded')
+      }
+    })
+    try {
+      await h.supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.openRelay).toHaveBeenCalledTimes(1)
+
+      h.logical.publishState('connected')
+      releaseMigrate()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(h.logical.getActivePath()).toBe('lan')
+      expect(h.logical.getState()).toBe('connected')
+      expect(relaySession.close).toHaveBeenCalled()
+      expect(h.openRelay).toHaveBeenCalledTimes(1)
+    } finally {
+      h.supervisor.stop()
+    }
+  })
 })

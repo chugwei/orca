@@ -3,9 +3,9 @@ import type { DirectReturnProbe } from '../relay/mobile-direct-return-probe'
 import {
   bindSupervisorLogicalState,
   createDialAbortController,
+  createPendingForegroundHedgeTracker,
   createSupervisorDirectReturnProbe,
   createSupervisorNudgeRouter,
-  isForegroundHedgeSuperseded,
   type SupervisorOperationOwner
 } from './mobile-endpoint-direct-probe-wiring'
 import { RelayReconnectController } from '../relay/mobile-relay-reconnect-controller'
@@ -36,7 +36,7 @@ export class MobileEndpointSupervisor {
   private stopped = false
   private operationOwner: SupervisorOperationOwner = 'none'
   private pendingReplace = false
-  private pendingHedge: { inboundBefore: number; resumeGeneration: number } | null = null
+  private readonly pendingHedge: ReturnType<typeof createPendingForegroundHedgeTracker>
   private replaceQueuedBehindRecovery = false
   private recoveryQueuedBehindOperation = false
   private readonly dialAbort = createDialAbortController()
@@ -63,6 +63,7 @@ export class MobileEndpointSupervisor {
     private readonly dependencies: MobileEndpointSupervisorDependencies
   ) {
     this.hysteresis = new MobileEndpointHysteresis(dependencies.now())
+    this.pendingHedge = createPendingForegroundHedgeTracker(logical)
     this.logRelay = createRelayRecoveryLog(dependencies.now, dependencies.onLog)
     this.relayReconnect = new RelayReconnectController(
       dependencies,
@@ -178,7 +179,7 @@ export class MobileEndpointSupervisor {
   private clearQueuedWork(): void {
     this.dialAbort.abortAll()
     this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
-    this.pendingHedge = null
+    this.pendingHedge.clear()
   }
 
   setForeground(foreground: boolean, fromBackground = true): void {
@@ -210,8 +211,7 @@ export class MobileEndpointSupervisor {
 
   private finishDirectProbeOperation(): void {
     this.operationOwner = 'none'
-    const hedge = this.pendingHedge
-    this.pendingHedge = null
+    const hedge = this.pendingHedge.takeActive()
     if (
       this.pendingReplace ||
       this.relayRotationPending ||
@@ -224,16 +224,16 @@ export class MobileEndpointSupervisor {
   }
 
   private hedgeForegroundResume(inboundBefore: number, resumeGeneration: number): Promise<void> {
-    if (!this.isActive()) {
+    if (!this.isActive() || this.pendingHedge.isSuperseded(inboundBefore, resumeGeneration)) {
       return Promise.resolve()
     }
     if (this.operationOwner === 'direct-probe') {
-      this.pendingHedge = { inboundBefore, resumeGeneration }
+      this.pendingHedge.set({ inboundBefore, resumeGeneration })
       this.directProbe.abort()
       return Promise.resolve()
     }
     return this.recoverRelay(true, false, () =>
-      isForegroundHedgeSuperseded(this.logical, inboundBefore, resumeGeneration)
+      this.pendingHedge.isSuperseded(inboundBefore, resumeGeneration)
     )
   }
 
@@ -296,15 +296,16 @@ export class MobileEndpointSupervisor {
       if (forceReplacement && this.relayRotationPending && this.isActive()) {
         this.leaseRotation.armRetry(this.relayReconnect.retryDelayMs(5000))
       }
-      const replay =
-        (withdrewWithoutDial && this.replaceQueuedBehindRecovery && this.pendingReplace) ||
-        (this.recoveryQueuedBehindOperation &&
-          (withdrewWithoutDial || (forceReplacement && !ownsRecovery)) &&
-          this.relayReconnect.needsRecovery(this.logical.getState()))
+      const queuedReplace =
+        withdrewWithoutDial && this.replaceQueuedBehindRecovery && this.pendingReplace
+      const queuedRetry =
+        this.recoveryQueuedBehindOperation &&
+        (withdrewWithoutDial || (forceReplacement && !ownsRecovery)) &&
+        this.relayReconnect.needsRecovery(this.logical.getState())
       this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
-      if ((retryAfterOperation || replay) && this.isActive()) {
-        this.recoverRelay().catch((error: unknown) =>
-          this.logRelay('relay recovery replay failed', String(error).slice(0, 80))
+      if ((retryAfterOperation || queuedReplace || queuedRetry) && this.isActive()) {
+        this.recoverRelay().catch((e: unknown) =>
+          this.logRelay('relay recovery replay failed', String(e).slice(0, 80))
         )
       }
     }

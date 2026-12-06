@@ -60,6 +60,8 @@ type Props = {
   agentActivityDisplayMode: AgentActivityDisplayMode
   /** Null until a live read says (rows from the phone's store carry no agent state). */
   status: WorktreeStatus | null
+  /** True when status comes from persisted lastKnownStatus rather than a live host read. */
+  statusStale?: boolean
   onPress: (item: Worktree) => void
   onAgentPress?: (item: Worktree, paneKey: string) => void
   statusLive?: boolean
@@ -87,6 +89,7 @@ function WorktreeListRowComponent({
   cardDetails,
   agentActivityDisplayMode,
   status: rowStatus,
+  statusStale = false,
   onPress,
   onAgentPress,
   statusLive,
@@ -241,7 +244,7 @@ function WorktreeListRowComponent({
           delayLongPress={400}
         >
           <View style={styles.indicatorCol}>
-            <AgentSpinner status={status} workingMode={item.workingMode} />
+            <AgentSpinner status={status} workingMode={item.workingMode} stale={statusStale} />
             {item.unread && (
               <Bell
                 size={10}

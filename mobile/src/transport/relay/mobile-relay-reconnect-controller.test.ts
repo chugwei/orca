@@ -154,4 +154,25 @@ describe('RelayReconnectController offline backoff', () => {
     vi.advanceTimersByTime(20 * 60_000)
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
+
+  it('probes an already-connected session on foreground return without resetting stability clock or firing retry', () => {
+    const { reconnect, onRetry } = controller()
+    const notifyForeground = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: controller inspects only getState and getActivePath
+    const connectedLogical = {
+      getState: () => 'connected',
+      getActivePath: () => 'relay'
+    } as never as StableLogicalRpcClient
+    reconnect.setActiveSession({ getFailure: () => null, notifyForeground })
+    // Accumulate >30s stability across a routine foreground return.
+    vi.advanceTimersByTime(15_000)
+    reconnect.handleForeground(connectedLogical, false, true)
+    expect(notifyForeground).toHaveBeenCalledWith('app-resume')
+    expect(onRetry).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(20_000)
+    reconnect.registerFailure(new RelayOuterError(1006))
+    // Stability exceeded 30s so failureCount reset to 0 -> first failure stays at base <= 500ms, not escalated.
+    expect(reconnect.getFailureCount()).toBe(1)
+  })
 })

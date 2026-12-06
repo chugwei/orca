@@ -30,6 +30,9 @@ export type Worktree = Pick<RuntimeWorktreePsSummary, AlwaysSentHostRowField> &
   Partial<Omit<RuntimeWorktreePsSummary, AlwaysSentHostRowField | 'sidebarStatus'>> & {
     /** Unchecked wire data: a newer host may send a state this build does not know. */
     sidebarStatus?: string
+    /** Persisted fallback status from an earlier launch; shown dimmed until a live read lands. */
+    lastKnownStatus?: WorktreeStatus
+    lastKnownStatusAt?: number
   }
 
 /** The host context a mixed-host list shows on a row. */

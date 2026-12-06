@@ -33,30 +33,34 @@ const agentStatusColors = (
 /** `status` null is a state not known yet (rows from the phone's store): the slot keeps its width, empty. */
 export function AgentSpinner({
   status,
-  workingMode
+  workingMode,
+  stale = false
 }: {
   status: AgentSpinnerStatus | null
   workingMode?: AgentWorkingMode
+  stale?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const [startedEmpty] = useState(status === null)
   if (startedEmpty) {
-    return <ArrivingAgentStatus status={status} workingMode={workingMode} />
+    return <ArrivingAgentStatus status={status} workingMode={workingMode} stale={stale} />
   }
   return status === null ? (
     <View style={styles.wrapper} />
   ) : (
-    <AgentStatusGlyph status={status} workingMode={workingMode} />
+    <AgentStatusGlyph status={status} workingMode={workingMode} stale={stale} />
   )
 }
 
 // Mounted with the empty slot, so the motion preference is read before the dot arrives and fades in.
 function ArrivingAgentStatus({
   status,
-  workingMode
+  workingMode,
+  stale = false
 }: {
   status: AgentSpinnerStatus | null
   workingMode?: AgentWorkingMode
+  stale?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReducedMotionEnabled()
@@ -65,24 +69,30 @@ function ArrivingAgentStatus({
   }
   return (
     <ArrivalFade animate={reducedMotion === false}>
-      <AgentStatusGlyph status={status} workingMode={workingMode} />
+      <AgentStatusGlyph status={status} workingMode={workingMode} stale={stale} />
     </ArrivalFade>
   )
 }
 
 function AgentStatusGlyph({
   status,
-  workingMode
+  workingMode,
+  stale = false
 }: {
   status: AgentSpinnerStatus
   workingMode?: AgentWorkingMode
+  stale?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   if (status === 'blocked' || status === 'waiting' || status === 'permission') {
     return (
-      <View accessible style={styles.wrapper} accessibilityLabel={agentStateLabel(status, t)}>
+      <View
+        accessible
+        style={[styles.wrapper, stale && styles.stale]}
+        accessibilityLabel={agentStateLabel(status, t)}
+      >
         <AgentQuestionIcon size={STATUS_SLOT_SIZE} />
       </View>
     )
@@ -98,7 +108,7 @@ function AgentStatusGlyph({
     return (
       <View
         accessible
-        style={styles.wrapper}
+        style={[styles.wrapper, stale && styles.stale]}
         accessibilityLabel={t('components.agentSpinner.monitoring', 'Monitoring background tasks')}
       >
         <Activity size={STATUS_SLOT_SIZE} color={palette.working} />
@@ -109,7 +119,7 @@ function AgentStatusGlyph({
   if (status === 'unconfirmed') {
     return (
       <View
-        style={styles.wrapper}
+        style={[styles.wrapper, stale && styles.stale]}
         accessibilityLabel={t('components.agentSpinner.unconfirmed', 'Couldn’t confirm')}
       >
         <View style={styles.dashedRing} />
@@ -117,7 +127,7 @@ function AgentStatusGlyph({
     )
   }
 
-  if (status === 'working') {
+  if (status === 'working' && !stale) {
     return (
       <View style={styles.wrapper}>
         <WorkingRing color={color} style={styles.spinner} />
@@ -126,7 +136,7 @@ function AgentStatusGlyph({
   }
 
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, stale && styles.stale]}>
       <View style={[styles.dot, { backgroundColor: color }]} />
     </View>
   )
@@ -139,6 +149,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: STATUS_SLOT_SIZE,
     alignItems: 'center',
     justifyContent: 'center'
+  },
+  stale: {
+    opacity: 0.45
   },
   dot: {
     width: 8,

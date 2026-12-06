@@ -8,8 +8,10 @@ export const LIVENESS_IDLE_MS = 20_000
 export const LIVENESS_PROBE_TIMEOUT_MS = 8_000
 export const MISSED_PROBE_LIMIT = 3
 export const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
-// One miss ends a session already suspected dead; long enough for radio wake and TCP retransmit before redial.
+// Long enough for radio wake and TCP retransmit before redial.
 export const DECISIVE_PROBE_TIMEOUT_MS = 4_000
+// Allow one transient radio-wake miss on background return before terminating a retained session.
+export const BACKGROUND_RESUME_PROBE_MISSED_LIMIT = 2
 
 // Older desktops ignore the probe flag and answer the full status; either reply proves liveness.
 export function livenessProbeFrame(id: string): { id: string; method: string; params: object } {
@@ -80,8 +82,7 @@ export class RpcSessionLivenessWatchdog {
     this.probeId = null
     this.missedProbes = 0
     this.lastInboundAt = this.now()
-    this.lastVoluntaryProbeAt = null
-    this.lastDecisiveProbeAt = null
+    this.lastVoluntaryProbeAt = this.lastDecisiveProbeAt = null
     this.armIdle(identity)
   }
 
@@ -109,9 +110,9 @@ export class RpcSessionLivenessWatchdog {
     this.requestProbe(identity, decisiveTimeoutMs, false, decisiveMissedLimit)
   }
 
-  // A distinct background stay invalidates recent health evidence, but not an already running deadline.
-  probeAfterBackground = (identity: RpcSessionIdentity): void =>
-    this.requestProbe(identity, DECISIVE_PROBE_TIMEOUT_MS, true, 1)
+  // A distinct background stay invalidates recent health evidence, but tolerates one transient wake miss.
+  probeAfterBackground = (id: RpcSessionIdentity): void =>
+    this.requestProbe(id, DECISIVE_PROBE_TIMEOUT_MS, true, BACKGROUND_RESUME_PROBE_MISSED_LIMIT)
 
   private requestProbe(
     identity: RpcSessionIdentity,
@@ -187,8 +188,7 @@ export class RpcSessionLivenessWatchdog {
     this.probeId = null
     this.missedProbes = 0
     this.lastInboundAt = 0
-    this.lastVoluntaryProbeAt = null
-    this.lastDecisiveProbeAt = null
+    this.lastVoluntaryProbeAt = this.lastDecisiveProbeAt = null
   }
 
   private settleProbe(identity: RpcSessionIdentity): void {

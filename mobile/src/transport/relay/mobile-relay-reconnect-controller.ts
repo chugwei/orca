@@ -95,12 +95,17 @@ export class RelayReconnectController {
         this.lastForegroundReturnAt = this.dependencies.now()
       }
       this.activeSession?.notifyForeground(isBackgroundReturn ? 'app-resume' : 'focus')
+      if (logical.getState() === 'connected') {
+        return
+      }
       this.reprobe.resetCadence()
       this.reset(true)
     } else if (this.recoveryGate === 'external-signal') {
       this.liftGate()
     }
-    this.onRetry()
+    if (logical.getState() !== 'connected') {
+      this.onRetry()
+    }
   }
 
   handleActiveNudge(logical: StableLogicalRpcClient, reason: ForegroundNudgeReason): void {
@@ -124,38 +129,38 @@ export class RelayReconnectController {
     if (!this.needsRecovery(state)) {
       return null
     }
-    const failure =
-      logical.getActivePath() === 'relay' ? (this.activeSession?.getFailure() ?? null) : null
-    if (logical.getActivePath() === 'relay') {
-      this.activeSession = null
-      const immediate =
-        failure !== null &&
-        isTransportDropEligibleForImmediateRedial({
-          failure,
-          isAuthError: failure instanceof MobileE2EEAuthenticationError,
-          retryAfterMs: relayDirectorRetryAfterMs(failure),
-          lastForegroundReturnAt: this.lastForegroundReturnAt,
-          now: this.dependencies.now(),
-          failureCount: this.failureCount.current(),
-          hasRecoveryGate: this.recoveryGate !== null
-        })
-      if (failure && !immediate) {
-        this.registerFailure(failure)
-      } else {
-        this.lastForegroundReturnAt = this.activeRelayConnectedAt = null
-        this.nextAttemptAt = failure ? this.retryAfterUntil : this.nextAttemptAt
-      }
+    if (logical.getActivePath() !== 'relay') {
+      this.onRetry()
+      return null
+    }
+    const failure = this.activeSession?.getFailure() ?? null
+    this.activeSession = null
+    const immediate =
+      failure !== null &&
+      isTransportDropEligibleForImmediateRedial({
+        failure,
+        isAuthError: failure instanceof MobileE2EEAuthenticationError,
+        retryAfterMs: relayDirectorRetryAfterMs(failure),
+        lastForegroundReturnAt: this.lastForegroundReturnAt,
+        now: this.dependencies.now(),
+        failureCount: this.failureCount.current(),
+        hasRecoveryGate: this.recoveryGate !== null
+      })
+    if (failure && !immediate) {
+      this.registerFailure(failure)
+    } else {
+      this.lastForegroundReturnAt = this.activeRelayConnectedAt = null
+      this.nextAttemptAt = failure ? this.retryAfterUntil : this.nextAttemptAt
     }
     this.onRetry()
     return failure
   }
 
   suspendActiveRelay(logical: StableLogicalRpcClient): void {
-    if (logical.getActivePath() !== 'relay') {
-      return
+    if (logical.getActivePath() === 'relay') {
+      this.activeSession = this.activeRelayConnectedAt = null
+      logical.suspendActiveSession()
     }
-    this.activeSession = this.activeRelayConnectedAt = null
-    logical.suspendActiveSession()
   }
 
   setActiveSession(session: RetainableRelaySession): void {
@@ -254,17 +259,11 @@ export class RelayReconnectController {
     const failureCount = this.failureCount.recordAfterConnection(this.activeRelayConnectedAt, now)
     this.activeRelayConnectedAt = null
     const redial = hostOffline && this.failureCount.claimAttachTimeoutRedial(error)
-    const delay = this.delays.failureDelayMs(
-      hostOffline,
-      failureCount,
-      redial,
-      this.retryAfterUntil - now
-    )
+    const waitMs = this.retryAfterUntil - now
+    const delay = this.delays.failureDelayMs(hostOffline, failureCount, redial, waitMs)
     this.nextAttemptAt = now + delay
-    const nextGate = nextRecoveryGateForFailure(
-      error instanceof MobileE2EEAuthenticationError,
-      credentialRejected
-    )
+    const isAuth = error instanceof MobileE2EEAuthenticationError
+    const nextGate = nextRecoveryGateForFailure(isAuth, credentialRejected)
     if (nextGate) {
       this.holdGate(scheduleRetry, nextGate)
       return

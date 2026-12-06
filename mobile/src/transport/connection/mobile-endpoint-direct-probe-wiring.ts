@@ -83,6 +83,41 @@ export function createDialAbortController(): {
   }
 }
 
+export type PendingForegroundHedge = { inboundBefore: number; resumeGeneration: number }
+
+export function createPendingForegroundHedgeTracker(logical: StableLogicalRpcClient): {
+  set: (next: PendingForegroundHedge) => void
+  takeActive: () => PendingForegroundHedge | null
+  isSuperseded: (inboundBefore: number, resumeGeneration: number) => boolean
+  clear: () => void
+} {
+  let pending: PendingForegroundHedge | null = null
+  let unsubscribeInbound: (() => void) | null = null
+  const clear = (): void => {
+    pending = null
+    unsubscribeInbound?.()
+    unsubscribeInbound = null
+  }
+  const isSuperseded = (inboundBefore: number, resumeGeneration: number): boolean =>
+    isForegroundHedgeSuperseded(logical, inboundBefore, resumeGeneration)
+  return {
+    set(next) {
+      clear()
+      pending = next
+      unsubscribeInbound = logical.onInbound?.(clear) ?? null
+    },
+    takeActive() {
+      const current = pending
+      clear()
+      return current && !isSuperseded(current.inboundBefore, current.resumeGeneration)
+        ? current
+        : null
+    },
+    isSuperseded,
+    clear
+  }
+}
+
 export function isForegroundHedgeSuperseded(
   logical: StableLogicalRpcClient,
   inboundBefore: number,

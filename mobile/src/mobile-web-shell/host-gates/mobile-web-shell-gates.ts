@@ -7,8 +7,36 @@ import {
 import type {
   MobileWebShellBlockedVerdict,
   MobileWebShellGates,
+  MobileWebShellSession,
   MobileWebShellSessionState
 } from '../session/mobile-web-shell-session-contract'
+
+// Keep in-flight disk cache reads alive across dialling -> pending -> open gate transitions.
+export function shouldKeepInFlightCacheRead(
+  session: MobileWebShellSession,
+  nextGates: MobileWebShellGates
+): boolean {
+  return (
+    session.gates !== null &&
+    session.state.kind === 'checking' &&
+    !session.cacheReadSettled &&
+    gateState(gateVerdict(nextGates), session.retriedOnce) === null
+  )
+}
+
+// Reopen already-read compatible cache immediately without re-reading disk when exiting offline.
+export function canReopenOfflineCache(
+  session: MobileWebShellSession,
+  nextGates: MobileWebShellGates
+): boolean {
+  return (
+    session.state.kind === 'offline' &&
+    session.cached !== null &&
+    !session.manifestFirst &&
+    shellRunsGeneration(session.cached.compat) &&
+    gateState(gateVerdict(nextGates), session.retriedOnce) === null
+  )
+}
 
 // Reuse state identities so equivalent transitions do not cause extra renders.
 export const CHECKING: MobileWebShellSessionState = { kind: 'checking' }

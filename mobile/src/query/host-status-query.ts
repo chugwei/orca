@@ -13,10 +13,20 @@ import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { readViewBase } from './host-read-client'
 
 export type HostStatusClient = UnvalidatedRpcRequestPort &
-  Partial<Pick<RpcClient, 'getState' | 'getGeneration' | 'getLastConnectedAt' | 'requestRoute'>>
+  Partial<
+    Pick<
+      RpcClient,
+      'getState' | 'getGeneration' | 'getLastConnectedAt' | 'requestRoute' | 'getInitialStatusReply'
+    >
+  >
 
 type LandedStatus = { reply: RpcResponse; status: HostStatusReply }
-type ConnectionStatus = { epoch: string; landed?: LandedStatus; pending?: Promise<RpcResponse> }
+type ConnectionStatus = {
+  epoch: string
+  landed?: LandedStatus
+  pending?: Promise<RpcResponse>
+  earlyConsumed?: boolean
+}
 
 // Keyed by client, so each JS world (native heap, each page document) holds its own.
 const statuses = new WeakMap<object, ConnectionStatus>()
@@ -96,9 +106,18 @@ export function sendHostStatusRead(
     return entry.pending
   }
   const owner = entry
+  const early = !owner.earlyConsumed ? connection.getInitialStatusReply?.() : null
+  owner.earlyConsumed = true
   // Other readers join this send, so one reader's abort or fence must not fail theirs; it is a read, so sending is safe.
   const { signal: _signal, beforeSend: _beforeSend, ...shared } = options ?? {}
-  const pending = sendStatusGet(client, options && shared).then((reply) => {
+  const requestPromise = early
+    ? early.then(
+        (reply) =>
+          decodeHostStatusReply(reply)?.status ? reply : sendStatusGet(client, options && shared),
+        () => sendStatusGet(client, options && shared)
+      )
+    : sendStatusGet(client, options && shared)
+  const pending = requestPromise.then((reply) => {
     const status = decodeHostStatusReply(reply)?.status
     const now = statusConnection(client)
     if (status && now?.connection === connection && now.epoch === epoch) {

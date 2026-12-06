@@ -23,6 +23,10 @@ import {
 } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
+  getWorktreeDotStatus,
+  hasWorktreeAgentState
+} from '../../worktree/workspace-list/workspace-list-ordering'
+import {
   hostRepoCatalogRepos,
   hostRepoIconIdsSchema,
   hostSshTargetSummarySchema,
@@ -69,8 +73,13 @@ const storedRelayHostSchema = z.looseObject({
   relay: z.string()
 })
 
-/** Agent attention (running, needs input) is only ever shown from a live read (K1), so rows keep none on disk. */
+/** Agent attention is never promoted to live from disk (K1), but keeps a timestamped lastKnownStatus hint. */
 function withoutAgentState(row: Worktree): Worktree {
+  const hasLiveState = hasWorktreeAgentState(row)
+  const lastKnownStatus = hasLiveState ? getWorktreeDotStatus(row) : row.lastKnownStatus
+  const lastKnownStatusAt = hasLiveState
+    ? (row.lastOutputAt ?? row.lastKnownStatusAt ?? Date.now())
+    : row.lastKnownStatusAt
   const {
     status: _status,
     workingMode: _workingMode,
@@ -82,7 +91,11 @@ function withoutAgentState(row: Worktree): Worktree {
     lastOutputAt: _lastOutputAt,
     ...rest
   } = row
-  return rest
+  return {
+    ...rest,
+    ...(lastKnownStatus !== undefined ? { lastKnownStatus } : {}),
+    ...(lastKnownStatusAt !== undefined ? { lastKnownStatusAt } : {})
+  }
 }
 
 export const hostWorktreeCatalogQuery = defineHostQuery<
