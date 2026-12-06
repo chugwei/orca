@@ -1,8 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
-import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
-import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
-import { hasDeepSeekApiKey } from '../../deepseek/deepseek-api-key-store'
+import { readAccountStreamUsageSnapshot } from './rate-limit-state-snapshot'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
   type CodexAccountSelectionTarget,
@@ -33,6 +30,7 @@ import {
 } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { AccountStreamUsage } from './service-publication'
 
@@ -159,6 +157,15 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     void this.syncAntigravityAccountsSnapshot().catch(() => {})
   }
 
+  setAntigravityInstancesResolver(
+    resolver: () => {
+      instances: Record<string, AntigravityInstanceConfig>
+      stateDirectory: string
+    }
+  ): void {
+    this.antigravityInstancesResolver = resolver
+  }
+
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
     this.networkProxySettingsResolver = resolver
   }
@@ -262,6 +269,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.publicationStopped = true
     this.usagePublication.clear()
     this.abortActiveFetchCycle()
+    for (const controller of this.antigravityInstanceAbortControllers.values()) {
+      controller.abort()
+    }
+    this.antigravityInstanceAbortControllers.clear()
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()
     this.inactiveCodexFetching.clear()
@@ -278,45 +289,29 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   async getStateForAccountStream(): Promise<AccountStreamUsage> {
-    const [
-      minimaxCookieConfigured,
-      minimaxApiKeyConfigured,
-      zcodePlanApiKeyConfigured,
-      deepseekApiKeyConfigured
-    ] = await Promise.all([
-      hasMiniMaxSessionCookie(),
-      hasMiniMaxApiKey(),
-      hasZcodePlanApiKey(),
-      hasDeepSeekApiKey()
-    ])
     this.pruneInactiveClaudeState()
     this.pruneInactiveCodexState()
-    return {
-      usageRevision: this.usagePublication.revision,
-      rateLimits: {
-        ...this.state,
-        // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
-        minimaxCookieConfigured,
-        minimaxApiKeyConfigured,
-        zcodePlanApiKeyConfigured,
-        deepseekApiKeyConfigured,
-        opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
-        grokAuthConfigured: this.grokAuthConfigured,
-        cursorAuthConfigured: this.cursorAuthConfigured,
-        copilotAuthConfigured: this.copilotAuthConfigured,
-        claudeTarget: this.claudeFetchTarget,
-        codexTarget: this.codexFetchTarget,
-        antigravityTarget: this.antigravityFetchTarget,
-        inactiveClaudeAccounts: this.buildInactiveArray(
-          this.inactiveClaudeCache,
-          this.inactiveClaudeFetching
-        ),
-        inactiveCodexAccounts: this.buildInactiveArray(
-          this.inactiveCodexCache,
-          this.inactiveCodexFetching
-        ),
-        antigravityAccounts: this.antigravityAccounts
-      }
-    }
+    return readAccountStreamUsageSnapshot({
+      revision: this.usagePublication.revision,
+      state: this.state,
+      openCodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
+      grokAuthConfigured: this.grokAuthConfigured,
+      cursorAuthConfigured: this.cursorAuthConfigured,
+      copilotAuthConfigured: this.copilotAuthConfigured,
+      claudeTarget: this.claudeFetchTarget,
+      codexTarget: this.codexFetchTarget,
+      antigravityTarget: this.antigravityFetchTarget,
+      inactiveClaudeAccounts: this.buildInactiveArray(
+        this.inactiveClaudeCache,
+        this.inactiveClaudeFetching
+      ),
+      inactiveCodexAccounts: this.buildInactiveArray(
+        this.inactiveCodexCache,
+        this.inactiveCodexFetching
+      ),
+      antigravityAccounts: this.antigravityAccounts,
+      antigravityInstancesResolver: this.antigravityInstancesResolver ?? undefined,
+      antigravityInstances: this.antigravityInstances
+    })
   }
 }

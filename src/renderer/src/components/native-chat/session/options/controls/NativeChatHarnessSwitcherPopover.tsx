@@ -6,20 +6,12 @@ import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/i
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
 import { AgentPickerAgentTabs } from '../../../../agent/AgentPickerAgentRail'
-import { AgentLaunchSetupPanel } from '../../../../agent/AgentLaunchSetupPanel'
-import {
-  useAgentPickerDraftScope,
-  useAgentPickerSetup
-} from '../../../../agent/agent-launch-picker-drafts'
+import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
+import { NativeChatHarnessSwitchAgentPane } from './NativeChatHarnessSwitchAgentPane'
 import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type {
-  AgentPickerDraft,
-  AgentPickerDraftOwner,
-  AgentPickerEntry
-} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
+import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
@@ -30,13 +22,21 @@ import { sayNativeChatSessionOptionTranslated as say } from './native-chat-sessi
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
-import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+import { useAppStore } from '@/store/index'
+import {
+  normalizeAntigravityInstanceId,
+  toOptionalAntigravityInstanceId
+} from '../../../../../../../shared/agent-accounts/antigravity/antigravity-instance-types'
+import {
+  AntigravityInstancePickerStrip,
+  useAntigravityInstanceCatalogEntry,
+  useAntigravityInstanceOptions
+} from '../../../../agent/AntigravityInstancePickerStrip'
+import { resolveAntigravityInstanceDisplay } from '@/components/settings/accounts/providers/antigravity-instance-display'
 import {
   buildHarnessSwitcherChatEntries,
-  isInlineHarnessOptionRow,
-  pendingDraftForEntry,
-  switchOptionsFromChoices
+  isInlineHarnessOptionRow
 } from './native-chat-harness-switcher-options'
 
 type NativeChatHarnessSwitcherPopoverProps = {
@@ -50,94 +50,6 @@ type NativeChatHarnessSwitcherPopoverProps = {
   onAction: (descriptor: SessionOptionDescriptor) => void
   onClose: () => void
   onNotePick: () => void
-}
-
-function OtherAgentSetupPane({
-  entry,
-  draftScope,
-  pendingSwitch,
-  disabled,
-  onCommit,
-  onClose
-}: {
-  entry: AgentPickerEntry
-  draftScope: AgentPickerDraftOwner
-  pendingSwitch: AgentSessionPendingProviderSwitchSummary | undefined
-  disabled: boolean
-  onCommit: (agent: TuiAgent, options: Record<string, string> | undefined) => void
-  onClose: () => void
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const seed = useMemo(() => pendingDraftForEntry(entry, pendingSwitch), [entry, pendingSwitch])
-  const setup = useAgentPickerSetup({
-    entry,
-    initial: seed,
-    seed,
-    surface: 'chat',
-    draftScope,
-    mode: 'select',
-    open: true
-  })
-  if (!setup.ready) {
-    return null
-  }
-  const commitDraft = (draft: AgentPickerDraft, close: boolean): void => {
-    const chatDraft: AgentPickerDraft = { ...draft, surface: 'chat' }
-    if (!setup.accept(chatDraft, !close)) {
-      return
-    }
-    const effective = agentPickerEffectiveChoices(entry, chatDraft)
-    onCommit(entry.agent, switchOptionsFromChoices(effective))
-    if (close) {
-      onClose()
-    }
-  }
-  return (
-    <AgentLaunchSetupPanel
-      entry={entry}
-      mode="select"
-      draft={setup.draft}
-      getDraft={setup.getDraft}
-      disabled={disabled}
-      autoFocus
-      onDraftChange={(next, edit) => {
-        const previousEffort = setup.getDraft()?.choices.options?.effort
-        setup.change(next)
-        if (edit === 'choice' || edit === 'speed') {
-          const effortPicked = edit === 'choice' && next.choices.options?.effort !== previousEffort
-          commitDraft(next, effortPicked)
-        }
-      }}
-      onPickModel={(next, close) => {
-        setup.change(next)
-        commitDraft(next, close)
-      }}
-      onUse={(next) => {
-        commitDraft(next, true)
-        return true
-      }}
-    >
-      {entry.surfaces.includes('chat') ? (
-        <div className="flex items-center justify-end border-t border-border px-2.5 py-2">
-          <Button
-            type="button"
-            size="xs"
-            disabled={disabled}
-            onClick={() => {
-              const current = setup.getDraft()
-              if (current) {
-                commitDraft(current, true)
-              }
-            }}
-          >
-            {t('components.native-chat.harnessSwitch.switchTo', 'Switch to {{agent}}', {
-              agent: entry.label
-            })}
-          </Button>
-        </div>
-      ) : null}
-    </AgentLaunchSetupPanel>
-  )
 }
 
 function HarnessSwitcherBody({
@@ -161,6 +73,7 @@ function HarnessSwitcherBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const draftScope = useAgentPickerDraftScope()
+  const antigravityInstancesMap = useAppStore((s) => s.settings?.antigravityInstances)
   const chatEntries = useMemo(
     () =>
       buildHarnessSwitcherChatEntries(
@@ -175,10 +88,41 @@ function HarnessSwitcherBody({
   const currentPaneAgent =
     paneAgent ??
     (isTuiAgent(harnessSwitch.selectedAgent) ? harnessSwitch.selectedAgent : activeTuiAgent)
-  const paneEntry = currentPaneAgent
+  const [browsingInstanceId, setBrowsingInstanceId] = useState<string | undefined>(() =>
+    toOptionalAntigravityInstanceId(harnessSwitch.selectedInstanceId ?? undefined)
+  )
+  const [seenSelectedInstance, setSeenSelectedInstance] = useState(
+    harnessSwitch.selectedInstanceId ?? null
+  )
+  if ((harnessSwitch.selectedInstanceId ?? null) !== seenSelectedInstance) {
+    setSeenSelectedInstance(harnessSwitch.selectedInstanceId ?? null)
+    setBrowsingInstanceId(
+      toOptionalAntigravityInstanceId(harnessSwitch.selectedInstanceId ?? undefined)
+    )
+  }
+  const rawPaneEntry = currentPaneAgent
     ? (chatEntries.find((entry) => entry.agent === currentPaneAgent) ?? null)
     : null
-  const showingLiveActive = currentPaneAgent === harnessSwitch.activeAgent
+  const worktreeSelector = harnessSwitch.worktreeId ? `id:${harnessSwitch.worktreeId}` : undefined
+  const hydratedAntigravityEntry = useAntigravityInstanceCatalogEntry(
+    rawPaneEntry?.agent === 'antigravity' ? rawPaneEntry : null,
+    browsingInstanceId,
+    harnessSwitch.target,
+    worktreeSelector,
+    currentPaneAgent === 'antigravity'
+  )
+  const paneEntry =
+    currentPaneAgent === 'antigravity' ? (hydratedAntigravityEntry ?? rawPaneEntry) : rawPaneEntry
+  const sameAntigravityInstance =
+    currentPaneAgent !== 'antigravity' ||
+    normalizeAntigravityInstanceId(browsingInstanceId) ===
+      normalizeAntigravityInstanceId(harnessSwitch.activeInstanceId)
+  const showingLiveActive =
+    currentPaneAgent === harnessSwitch.activeAgent && sameAntigravityInstance
+  const browsingInstanceDisplay =
+    currentPaneAgent === 'antigravity'
+      ? resolveAntigravityInstanceDisplay(antigravityInstancesMap, browsingInstanceId)
+      : null
   const inlineOptions = options.filter(isInlineHarnessOptionRow)
   const extraOptions = options.filter((row) => !isInlineHarnessOptionRow(row))
   const orderedInlineOptions = [
@@ -218,6 +162,13 @@ function HarnessSwitcherBody({
           entries={chatEntries}
           pane={currentPaneAgent}
           onSelect={handleSelectTab}
+        />
+      ) : null}
+      {currentPaneAgent === 'antigravity' ? (
+        <AntigravityInstancePickerStrip
+          selectedInstanceId={browsingInstanceId}
+          disabled={harnessSwitch.switching}
+          onSelectInstance={setBrowsingInstanceId}
         />
       ) : null}
       {showingLiveActive || !paneEntry ? (
@@ -281,19 +232,31 @@ function HarnessSwitcherBody({
           ) : null}
         </>
       ) : (
-        <OtherAgentSetupPane
-          key={paneEntry.agent}
+        <NativeChatHarnessSwitchAgentPane
+          key={
+            paneEntry.agent === 'antigravity'
+              ? `${paneEntry.agent}:${normalizeAntigravityInstanceId(browsingInstanceId)}`
+              : paneEntry.agent
+          }
           entry={paneEntry}
           draftScope={draftScope}
           pendingSwitch={
-            harnessSwitch.pendingSwitch?.agent === paneEntry.agent
+            harnessSwitch.pendingSwitch?.agent === paneEntry.agent &&
+            (paneEntry.agent !== 'antigravity' ||
+              normalizeAntigravityInstanceId(harnessSwitch.pendingSwitch.harnessInstanceId) ===
+                normalizeAntigravityInstanceId(browsingInstanceId))
               ? harnessSwitch.pendingSwitch
               : undefined
           }
           disabled={harnessSwitch.switching}
+          instanceLabel={browsingInstanceDisplay?.displayName ?? null}
           onCommit={(agent, nextOptions) => {
             onNotePick()
-            void harnessSwitch.switchTo(agent, nextOptions)
+            void harnessSwitch.switchTo(
+              agent,
+              nextOptions,
+              agent === 'antigravity' ? browsingInstanceId : undefined
+            )
           }}
           onClose={onClose}
         />
@@ -307,7 +270,19 @@ function HarnessSwitcherBody({
             {t(
               'components.native-chat.harnessSwitch.pendingNextTurn',
               'Switches to {{agent}} for your next message',
-              { agent: structuredAgentLabel(harnessSwitch.pendingSwitch.agent) }
+              {
+                agent: (() => {
+                  const base = structuredAgentLabel(harnessSwitch.pendingSwitch.agent)
+                  if (harnessSwitch.pendingSwitch.agent !== 'antigravity') {
+                    return base
+                  }
+                  const targetInstance = resolveAntigravityInstanceDisplay(
+                    antigravityInstancesMap,
+                    harnessSwitch.pendingSwitch.harnessInstanceId
+                  )
+                  return targetInstance ? `${base} (${targetInstance.displayName})` : base
+                })()
+              }
             )}
           </span>
           <Button
@@ -317,7 +292,11 @@ function HarnessSwitcherBody({
             disabled={harnessSwitch.switching}
             onClick={() => {
               onNotePick()
-              void harnessSwitch.switchTo(harnessSwitch.activeAgent)
+              void harnessSwitch.switchTo(
+                harnessSwitch.activeAgent,
+                undefined,
+                harnessSwitch.activeInstanceId ?? undefined
+              )
             }}
           >
             {t('common.cancel', 'Cancel')}
@@ -335,6 +314,7 @@ function ObservedHarnessSwitcherPopover(
   }
 ): React.JSX.Element {
   const { harnessSwitch, paneAgent } = props
+  const hasEnabledAntigravityInstances = useAntigravityInstanceOptions().length > 0
   const worktreeDetectionTarget = useAgentDetectionTargetForWorktree(
     harnessSwitch.worktreeId ?? null
   )
@@ -363,18 +343,26 @@ function ObservedHarnessSwitcherPopover(
             ...observation.model,
             rows: observation.model.rows.filter(
               (row) =>
-                row.agent !== harnessSwitch.activeAgent &&
+                (row.agent !== harnessSwitch.activeAgent ||
+                  (row.agent === 'antigravity' && hasEnabledAntigravityInstances)) &&
                 (agentMenuRowSupportsChat(row) || row.agent === harnessSwitch.selectedAgent)
             )
           }
         : observation.model,
-    [observation.model, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
+    [
+      observation.model,
+      harnessSwitch.activeAgent,
+      harnessSwitch.selectedAgent,
+      hasEnabledAntigravityInstances
+    ]
   )
   const observedEntries = useAgentLaunchPickerInventory(
     harnessSwitch.worktreeId,
     chatModel,
     true,
-    paneAgent && paneAgent !== harnessSwitch.activeAgent ? paneAgent : undefined
+    paneAgent && (paneAgent !== harnessSwitch.activeAgent || paneAgent === 'antigravity')
+      ? paneAgent
+      : undefined
   )
   return <HarnessSwitcherBody {...props} entries={observedEntries} />
 }

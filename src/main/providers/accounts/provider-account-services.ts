@@ -108,6 +108,10 @@ export function createProviderAccountServices(
     resolveKimiHome(resolveLocalAccountUsageTarget(store.getSettings()))
   )
   rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
+  rateLimits.setAntigravityInstancesResolver(() => ({
+    instances: store.getSettings().antigravityInstances ?? {},
+    stateDirectory: getProfileUserDataPath()
+  }))
   rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
@@ -125,6 +129,9 @@ export function createProviderAccountServices(
       'codexManagedAccounts' in updates
     ) {
       rateLimits.reconcileProviderUsage()
+    }
+    if ('antigravityInstances' in updates) {
+      rateLimits.reconcileAntigravityInstances()
     }
     if (updates.claudeOAuthUsageEnabled === false) {
       rateLimits.discardClaudeOAuthUsage()

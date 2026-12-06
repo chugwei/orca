@@ -5,13 +5,14 @@ import type {
   StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 import type { AcpStructuredLaunchPartDeps } from './acp-structured-launch-resolution'
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
-  Partial<Pick<GlobalSettings, 'antigravityChatAuth'>>
+  Partial<Pick<GlobalSettings, 'antigravityChatAuth' | 'antigravityInstances'>>
 
 export type AcpLaunchInvocationDeps = {
   operation?: StructuredAgentResolutionOperation
@@ -40,6 +41,7 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   envToDelete: string[]
   spec: AcpLaunchSpec
   antigravityChatAuth?: AntigravityChatAuthConfig
+  antigravityInstanceConfig?: AntigravityInstanceConfig
 }
 
 /** The working directory a launch's process spawns in; see `AcpLaunchSpec.processCwd`. */

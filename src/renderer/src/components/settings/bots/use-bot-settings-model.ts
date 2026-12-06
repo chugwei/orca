@@ -7,11 +7,17 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botSettingsModelLabel } from './bot-settings-model-label'
 
 export function useBotSettingsModel(
-  { agent, hostId, launch }: Pick<Bot, 'agent' | 'hostId' | 'launch'>,
+  {
+    agent,
+    harnessInstanceId,
+    hostId,
+    launch
+  }: Pick<Bot, 'agent' | 'harnessInstanceId' | 'hostId' | 'launch'>,
   worktreeId: string
 ) {
   const target = botHostTarget(hostId)
-  const scope = JSON.stringify([hostId, worktreeId, agent])
+  const instanceId = agent === 'antigravity' ? harnessInstanceId : undefined
+  const scope = JSON.stringify([hostId, worktreeId, agent, instanceId ?? null])
   const inherited = !launch?.model
   const [answer, setAnswer] = useState<{
     scope: string
@@ -40,9 +46,11 @@ export function useBotSettingsModel(
     const context = modelMenuRequestContext(target)
     const worktree = `id:${worktreeId}`
     void Promise.all([
-      readModelMenuCatalog({ target, agent, worktree }, true, controller.signal).catch(
-        () => undefined
-      ),
+      readModelMenuCatalog(
+        { target, agent, ...(instanceId ? { harnessInstanceId: instanceId } : {}), worktree },
+        true,
+        controller.signal
+      ).catch(() => undefined),
       readAgentPickerLaunchSupport(target, worktree, agent)
     ])
       .then(([catalog, seed]) => {
@@ -61,7 +69,7 @@ export function useBotSettingsModel(
       controller.abort()
       request.current = null
     }
-  }, [agent, inherited, scope, target, worktreeId])
+  }, [agent, inherited, instanceId, scope, target, worktreeId])
   const model =
     answer?.scope === scope && answer.context === modelMenuRequestContext(target)
       ? answer.model

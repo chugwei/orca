@@ -206,6 +206,7 @@ export function buildDefaultSettings(args: {
     floatingTerminalEnabled: false,
     browserClientHostedRemoteEnabled: true,
     antigravityServerAutoUpdateEnabled: true,
+    antigravityInstances: {},
     floatingTerminalDefaultedForAllUsers: true,
     floatingTerminalCwd: '~',
     floatingTerminalTrustedCwds: [],

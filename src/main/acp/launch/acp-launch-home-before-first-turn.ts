@@ -8,6 +8,8 @@ import type { AcpLaunchSpec } from './acp-launch-contract'
 import { selectAcpHostAccountHome } from './acp-launch-command'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import type { AcpLaunchInvocationDeps } from './acp-structured-launch-resolution'
+import { isAntigravityInstanceAccountHome } from '../../antigravity/antigravity-instance-home'
+import { isDefaultAntigravityInstanceId } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 
 type LaunchBasis = Parameters<StructuredAgentLaunchPartResolver<unknown>>[0]
 
@@ -24,6 +26,8 @@ export async function homeBeforeFirstTurn(
   if (
     !backend?.followsSelectionBeforeFirstTurn ||
     record.providerHandleChain.length > 0 ||
+    isAntigravityInstanceAccountHome(record.accountHome) ||
+    !isDefaultAntigravityInstanceId(record.harnessInstanceId) ||
     !backend.pins(record.accountHome)
   ) {
     return null

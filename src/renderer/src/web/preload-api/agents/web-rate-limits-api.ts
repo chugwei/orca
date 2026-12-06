@@ -1,6 +1,7 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import type {
+  AntigravityInstanceUsage,
   RateLimitState,
   RuntimeTargetUsageProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -207,6 +208,28 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
+    refreshAntigravityInstance: async (instanceId: string) => {
+      try {
+        const usage = await callRuntimeResult<AntigravityInstanceUsage>(
+          'accounts.antigravityInstanceRefresh',
+          { instanceId },
+          ACCOUNTS_REFRESH_TIMEOUT_MS
+        )
+        const base = lastState ?? createEmptyRateLimitState()
+        const next: RateLimitState = {
+          ...base,
+          antigravityInstances: {
+            ...base.antigravityInstances,
+            [instanceId]: usage
+          }
+        }
+        publishRateLimits(next)
+        return next
+      } catch {
+        return lastState ?? createEmptyRateLimitState()
+      }
+    },
+    refreshAntigravityInstances: () => refreshRateLimits(),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,
     onUpdate: (callback) => {

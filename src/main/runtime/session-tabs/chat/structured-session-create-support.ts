@@ -28,6 +28,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
+import { toOptionalAntigravityInstanceId } from '../../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 
 type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
 type CreateSupport = StructuredAgentCreateSupportReply & {
@@ -127,7 +128,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             input.agent,
             input.worktree,
             'launch',
-            hostLaunchDirectory
+            hostLaunchDirectory,
+            input.harnessInstanceId
           )
         )
     return !resolved.hostLaunchDirectory && hostLaunchDirectory
@@ -217,6 +219,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             workspaceCwd: workspaceCwd
           })
         : null
+    const instanceId =
+      input.agent === 'antigravity'
+        ? toOptionalAntigravityInstanceId(input.harnessInstanceId)
+        : undefined
     return {
       envelope: {
         sessionId: input.envelope.sessionId,
@@ -227,6 +233,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       location,
       provider: input.agent,
       agent: input.agent,
+      ...(instanceId ? { harnessInstanceId: instanceId } : {}),
       accountHome: adoption ? adoption.accountHome : selectedAccountHome,
       ...(options ? { options } : {}),
       ...(input.resumeFrom && adoption

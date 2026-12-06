@@ -2,11 +2,13 @@ import type { BrowserWindow } from 'electron'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityAccountUsage,
+  AntigravityInstanceUsage,
   InactiveAccountUsage,
   ProviderRateLimits,
   RateLimitState,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
   type ActiveRateLimitProvider,
@@ -165,6 +167,15 @@ export abstract class RateLimitServiceState {
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }
   protected antigravityAccountUsageRecorder: AntigravityAccountUsageRecorder | null = null
   protected antigravityAccounts: AntigravityAccountUsage[] = []
+  protected antigravityInstances: Record<string, AntigravityInstanceUsage> = {}
+  protected antigravityInstancesResolver:
+    | (() => {
+        instances: Record<string, AntigravityInstanceConfig>
+        stateDirectory: string
+      })
+    | null = null
+  protected antigravityInstanceAbortControllers = new Map<string, AbortController>()
+  protected antigravityInstanceFetchGenerations = new Map<string, number>()
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null

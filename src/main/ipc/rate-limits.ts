@@ -43,6 +43,12 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())
   ipc.handle('rateLimits:refreshZcode', () => rateLimits.refreshZcode())
   ipc.handle('rateLimits:refreshDeepSeek', () => rateLimits.refreshDeepSeek())
+  ipc.handle('rateLimits:refreshAntigravityInstance', (_event, instanceId: string) =>
+    rateLimits.refreshAntigravityInstance(instanceId)
+  )
+  ipc.handle('rateLimits:refreshAntigravityInstances', () =>
+    rateLimits.refreshAntigravityInstances()
+  )
   // Why: a focused WSL host's distro usage is read without switching the desktop's own target.
   ipc.handle(
     'rateLimits:readUsageForRuntimeTarget',

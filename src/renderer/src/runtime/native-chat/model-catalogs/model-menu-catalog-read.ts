@@ -6,6 +6,7 @@ import { modelMenuRequestContext, subscribeModelMenuInvalidation } from './model
 export type ModelMenuReadScope = {
   target: RuntimeClientTarget
   agent: string
+  harnessInstanceId?: string
   worktree?: string
 }
 type Request = {
@@ -27,6 +28,7 @@ export async function readModelMenuCatalog(
   const key = JSON.stringify([
     scope.target,
     scope.agent,
+    scope.harnessInstanceId,
     scope.worktree,
     modelMenuRequestContext(scope.target),
     waited
@@ -49,6 +51,7 @@ export async function readModelMenuCatalog(
             'agentSession.modelCatalog',
             {
               agent: scope.agent,
+              ...(scope.harnessInstanceId ? { harnessInstanceId: scope.harnessInstanceId } : {}),
               ...(scope.worktree ? { worktree: scope.worktree } : {}),
               ...(waited ? { waitForListing: true } : {})
             },

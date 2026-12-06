@@ -193,6 +193,22 @@ export type AntigravityAccountUsage = {
   rateLimits: ProviderRateLimits | null
 }
 
+/** Quota and model-access reading for a configured Antigravity harness instance. */
+export type AntigravityInstanceUsage = {
+  instanceId: string
+  accountId: string | null
+  email: string | null
+  session: RateLimitWindow | null
+  weekly: RateLimitWindow | null
+  buckets?: RateLimitBucket[]
+  updatedAt: number
+  status: ProviderRateLimitStatus
+  error: string | null
+  /** Discovered models from the instance catalog cache (e.g. used to surface Neon availability). */
+  models?: string[]
+  hasNeon?: boolean
+}
+
 export type GrokAccountStatus = {
   signedIn: boolean
   email: string | null
@@ -260,6 +276,8 @@ export type RateLimitState = {
   inactiveCodexAccounts: InactiveAccountUsage[]
   /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
   antigravityAccounts?: AntigravityAccountUsage[]
+  /** Per-instance Antigravity quota and status snapshots keyed by instance ID. */
+  antigravityInstances?: Record<string, AntigravityInstanceUsage>
 }
 
 export type RuntimeTargetUsageProvider = 'claude' | 'codex'

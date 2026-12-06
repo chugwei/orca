@@ -14,7 +14,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     agent: StructuredAgentId,
     worktree: string,
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
-    hostLaunchDirectory?: string
+    hostLaunchDirectory?: string,
+    harnessInstanceId?: string
   ) {
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
@@ -27,6 +28,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           location: location ?? null,
           purpose,
           ...(permissionMode ? { permissionMode } : {}),
+          ...(harnessInstanceId ? { harnessInstanceId } : {}),
           workspacePath:
             purpose === 'launch'
               ? async () =>
@@ -73,7 +75,9 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     const read = this.structuredAgentAccountHomeResolver(
       provider,
       '',
-      beforeFirstTurn ? 'catalog' : purpose
+      beforeFirstTurn ? 'catalog' : purpose,
+      undefined,
+      record.harnessInstanceId
     )
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await read?.({ launchEnv, location })) ?? null
@@ -88,7 +92,13 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }
-    const prepare = this.structuredAgentAccountHomeResolver(provider, '', 'launch', launchDirectory)
+    const prepare = this.structuredAgentAccountHomeResolver(
+      provider,
+      '',
+      'launch',
+      launchDirectory,
+      record.harnessInstanceId
+    )
     await this.accounts.prepareHostAgentLaunch(provider)
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await prepare?.({ launchEnv, location })) ?? null
@@ -102,13 +112,15 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
       worktree?: string
       location?: AgentSessionRecord['location'] | null
       launchDirectory?: string
+      harnessInstanceId?: string
     }
   ): Promise<AgentSessionAccountHome> {
     const resolveAccountHome = this.structuredAgentAccountHomeResolver(
       agent,
       scope?.worktree ?? '',
       purpose,
-      scope?.launchDirectory
+      scope?.launchDirectory,
+      scope?.harnessInstanceId
     )
     if (!resolveAccountHome) {
       throw agentSessionRefusalError('structured_agent_session_unsupported', {

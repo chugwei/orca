@@ -3,8 +3,10 @@ import { Button } from '@/components/ui/button'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { antigravityInstanceAccentDotClass } from '@/components/settings/accounts/providers/antigravity-instance-display'
 
 export function NativeChatSessionOptionPickerTrigger({
   triggerRef,
@@ -12,6 +14,7 @@ export function NativeChatSessionOptionPickerTrigger({
 }: {
   agentIcon?: string | null
   agentLabel?: string | null
+  instanceAccentColor?: string | null
   modelLabel: string
   /** The options' values, shown after the model; empty when there are none to show. */
   optionsLabel: string
@@ -55,8 +58,17 @@ export function NativeChatSessionOptionPickerTrigger({
           >
             <span data-composer-label className="flex min-w-0 items-center gap-1">
               {props.agentIcon && isTuiAgent(props.agentIcon) ? (
-                <span className="inline-flex shrink-0">
+                <span className="inline-flex shrink-0 items-center gap-1">
                   <AgentVariantIcon agent={props.agentIcon} size={14} />
+                  {props.instanceAccentColor ? (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'size-1.5 shrink-0 rounded-full',
+                        antigravityInstanceAccentDotClass(props.instanceAccentColor)
+                      )}
+                    />
+                  ) : null}
                 </span>
               ) : null}
               <span className="truncate text-chat-foreground">{props.modelLabel}</span>

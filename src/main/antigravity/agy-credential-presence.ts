@@ -24,6 +24,8 @@ export type AgyCredentialPresenceOptions = {
   trustKeyringFallbackMarker?: boolean
   /** Require a confirmed stored credential; report `keyring-tool-missing` when Linux `secret-tool` is missing and no token file exists. */
   requireConfirmedCredentials?: boolean
+  /** Override token file path for isolated instance homes using `--app-data-dir antigravity-acp`. */
+  tokenFilePath?: string
   signal?: AbortSignal
 }
 
@@ -41,10 +43,14 @@ export async function agyCredentialPresence(
     env: envInput = process.env,
     trustKeyringFallbackMarker = true,
     requireConfirmedCredentials = false,
+    tokenFilePath,
     signal
   } = options
   if (signal?.aborted) {
     return 'locked'
+  }
+  if (tokenFilePath) {
+    return (await exists(tokenFilePath)) ? 'present' : 'absent'
   }
   // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
   if (trustKeyringFallbackMarker && (await exists(antigravityKeyringFallbackMarker(homePath)))) {

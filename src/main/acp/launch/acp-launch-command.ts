@@ -4,6 +4,7 @@ import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { formatAgentCatalogInstanceKey } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
@@ -137,21 +138,24 @@ export function selectAcpHostAccountHomeForCatalog(
   shellEnv: Readonly<Record<string, string>>,
   stateDirectory: string,
   settings: AcpHostBackendSettings,
-  now = Date.now()
+  now = Date.now(),
+  harnessInstanceId?: string
 ): Promise<AgentSessionAccountHome | null> {
+  const catalogKey = formatAgentCatalogInstanceKey(spec.agent, harnessInstanceId)
   const key = JSON.stringify([
+    catalogKey,
     stateDirectory,
     settings,
     spec.hostBackend?.selectionRevision?.(),
     shellEnv.PATH ?? shellEnv.Path,
     shellEnv.HOME ?? shellEnv.USERPROFILE
   ])
-  const remembered = catalogSelections.get(spec.agent)
+  const remembered = catalogSelections.get(catalogKey)
   if (remembered?.key === key && now - remembered.at < CATALOG_SELECTION_MS) {
     return remembered.home
   }
   const home = selectAcpHostAccountHome(spec, shellEnv, stateDirectory, settings)
-  catalogSelections.set(spec.agent, { key, at: now, home })
+  catalogSelections.set(catalogKey, { key, at: now, home })
   return home
 }
 

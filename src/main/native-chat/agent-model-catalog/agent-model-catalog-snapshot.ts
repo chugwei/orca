@@ -9,6 +9,7 @@ import type { AgentSessionModelCatalogResult } from '../../../shared/agent-sessi
 import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
 import { agentModelCatalogDefaultFollowsAccount } from './agent-model-catalog-workspace'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { toOptionalAntigravityInstanceId } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type {
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
@@ -70,7 +71,10 @@ export function agentModelCatalogReleasedOwner(
 }
 
 export function agentModelCatalogRequestKey(
-  deps: AgentModelCatalogServiceDeps,
+  deps: Pick<
+    AgentModelCatalogServiceDeps,
+    'store' | 'drivesRecord' | 'listsInChatFolder' | 'agentReadsProjectModelConfig'
+  >,
   params: AgentModelCatalogReadParams
 ): string {
   const record = agentModelCatalogScopedRecord(deps, params)
@@ -82,8 +86,13 @@ export function agentModelCatalogRequestKey(
       ((independentAgentModelCatalog(params.agent) ||
         deps.agentReadsProjectModelConfig?.(params.agent) === true) &&
         !params.legacy))
+  const instanceId =
+    params.agent === 'antigravity'
+      ? toOptionalAntigravityInstanceId(params.harnessInstanceId)
+      : undefined
   return JSON.stringify({
     agent: params.agent,
+    ...(instanceId ? { harnessInstanceId: instanceId } : {}),
     account: record && [
       record.provider,
       record.accountHome,

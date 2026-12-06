@@ -198,6 +198,7 @@ export type RuntimeStore = {
     antigravityChatAuth?: GlobalSettings['antigravityChatAuth']
     antigravityServerAutoUpdateEnabled?: GlobalSettings['antigravityServerAutoUpdateEnabled']
     antigravityGoogleSignIn?: GlobalSettings['antigravityGoogleSignIn']
+    antigravityInstances?: GlobalSettings['antigravityInstances']
     defaultTaskSource?: GlobalSettings['defaultTaskSource']
     defaultTaskViewPreset?: GlobalSettings['defaultTaskViewPreset']
     visibleTaskProviders?: GlobalSettings['visibleTaskProviders']

@@ -43,6 +43,7 @@ export type AgentLaunchSurface = 'chat' | 'terminal'
 
 export type AgentSessionLaunchRequest = AgentLaunchRouteArgs & {
   requestId: string
+  harnessInstanceId?: string
   requestedSurface?: AgentLaunchSurface
   selectedExecutionHostId?: ExecutionHostId
   resumeFrom?: StructuredAgentSessionResumeSource
@@ -64,6 +65,7 @@ export type AgentSessionLaunchVerdict = Pick<
   requestedSurface?: AgentLaunchSurface
   requestId: string
   agent: TuiAgent
+  harnessInstanceId?: string
   worktreeId?: string
   executionHostId?: ExecutionHostId
   prompt?: string
@@ -106,6 +108,7 @@ export type AgentSessionLaunchPlan = Readonly<AgentSessionLaunchVerdict> & {
 function structuredLaunchOptions(verdict: AgentSessionLaunchVerdict): StructuredAgentLaunchOptions {
   return {
     requestId: verdict.requestId,
+    ...(verdict.harnessInstanceId ? { harnessInstanceId: verdict.harnessInstanceId } : {}),
     ...(verdict.prompt !== undefined ? { prompt: verdict.prompt } : {}),
     ...(verdict.promptAttachments?.length ? { promptAttachments: verdict.promptAttachments } : {}),
     ...(verdict.promptSkills?.length ? { promptSkills: verdict.promptSkills } : {}),
@@ -302,6 +305,7 @@ export function planAgentSessionLaunch(
     ...(request.requestedSurface ? { requestedSurface: request.requestedSurface } : {}),
     requestId: request.requestId,
     agent: request.agent,
+    ...(request.harnessInstanceId ? { harnessInstanceId: request.harnessInstanceId } : {}),
     ...(executionHostId ? { executionHostId } : {}),
     ...(request.workspace.worktreeId ? { worktreeId: request.workspace.worktreeId } : {}),
     ...(request.prompt !== undefined ? { prompt: request.prompt } : {}),

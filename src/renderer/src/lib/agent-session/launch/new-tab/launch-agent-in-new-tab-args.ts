@@ -11,6 +11,7 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   preferredSurface?: AgentSessionLaunchRequest['preferredSurface']
   selectedExecutionHostId?: AgentSessionLaunchRequest['selectedExecutionHostId']
   agent: TuiAgent
+  harnessInstanceId?: string
   worktreeId: string
   /** Workspace owner captured by the action, independent of selection after an await. */
   workspaceExecutionHostId?: ExecutionHostId

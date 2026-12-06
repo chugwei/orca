@@ -263,6 +263,9 @@ function workerSurfaceFactory(
         runtime: args.runtime,
         worktreeId,
         agent,
+        ...(agent === 'antigravity' && args.params.instance
+          ? { harnessInstanceId: args.params.instance }
+          : {}),
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),

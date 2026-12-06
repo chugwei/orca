@@ -91,6 +91,9 @@ function openAgentInNewTab(
   // Resolve structured ownership first; only terminal routes plan CLI arguments.
   const route = routeNewTabLaunch(store, args, {
     agent,
+    ...(agent === 'antigravity' && args.harnessInstanceId
+      ? { harnessInstanceId: args.harnessInstanceId }
+      : {}),
     requestedSurface: args.requestedSurface,
     preferredSurface: args.preferredSurface,
     selectedExecutionHostId: args.selectedExecutionHostId,

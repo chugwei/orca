@@ -6,6 +6,7 @@ import {
   type StructuredAgentId
 } from '../provider-handles/agent-session-provider-handle'
 import { isStructuredAgentId } from '../provider-handles/agent-session-provider-handle-encoding'
+import { isValidAntigravityInstanceId } from '../../../agent-accounts/antigravity/antigravity-instance-types'
 import {
   isAgentSessionProviderContextBoundary,
   type AgentSessionProviderContextBoundary
@@ -21,6 +22,7 @@ const MAX_DIVIDER_ID_LENGTH = 256
  *  running turn settles, before the next or queued turn starts. */
 export type AgentSessionPendingProviderSwitch = {
   provider: StructuredAgentId
+  harnessInstanceId?: string
   accountHome: AgentSessionAccountHome
   options?: Record<string, string>
   permissionMode?: string
@@ -58,6 +60,7 @@ export type AgentSessionProviderHandoff = {
 /** Public wire summary of a pending harness switch; omits host accountHome paths. */
 export type AgentSessionPendingProviderSwitchSummary = {
   agent: StructuredAgentId
+  harnessInstanceId?: string
   model?: string
   effort?: string
   fastMode?: string
@@ -68,6 +71,7 @@ export type AgentSessionPendingProviderSwitchSummary = {
 export type AgentSessionHarnessSwitchRow = {
   fromAgent: StructuredAgentId
   toAgent: StructuredAgentId
+  toHarnessInstanceId?: string
   toModel?: string
 }
 
@@ -84,6 +88,7 @@ export type AgentSessionProviderSwitchFields = {
 
 export type AgentSessionSwitchProviderResult = {
   agent: StructuredAgentId
+  harnessInstanceId?: string
   applied: 'immediate' | 'pending' | 'unchanged'
   options: Record<string, string>
 }
@@ -119,6 +124,8 @@ export function isAgentSessionPendingProviderSwitch(
   }
   return (
     isStructuredAgentId(pending.provider) &&
+    (pending.harnessInstanceId === undefined ||
+      isValidAntigravityInstanceId(pending.harnessInstanceId)) &&
     isAgentSessionAccountHome(pending.accountHome) &&
     isStructuredAgentId(pending.fromProvider) &&
     Number.isSafeInteger(pending.requestedAt) &&
@@ -202,6 +209,7 @@ export function pendingProviderSwitchSummary(
   }
   return {
     agent: pending.provider,
+    ...(pending.harnessInstanceId ? { harnessInstanceId: pending.harnessInstanceId } : {}),
     ...(pending.options?.model ? { model: pending.options.model } : {}),
     ...(pending.options?.effort ? { effort: pending.options.effort } : {}),
     ...(pending.options?.fastMode ? { fastMode: pending.options.fastMode } : {}),
@@ -221,6 +229,7 @@ export function agentSessionPendingProviderSwitchEqual(
   }
   return (
     a.agent === b.agent &&
+    a.harnessInstanceId === b.harnessInstanceId &&
     a.model === b.model &&
     a.effort === b.effort &&
     a.fastMode === b.fastMode &&
@@ -229,12 +238,15 @@ export function agentSessionPendingProviderSwitchEqual(
 }
 
 export function hasValidOptionalProviderSwitchFields(record: {
+  harnessInstanceId?: unknown
   pendingProviderSwitch?: unknown
   providerHandoff?: unknown
   providerSwitchedAt?: unknown
   providerSwitchedAtFence?: unknown
 }): boolean {
   return (
+    (record.harnessInstanceId === undefined ||
+      isValidAntigravityInstanceId(record.harnessInstanceId)) &&
     (record.pendingProviderSwitch === undefined ||
       isAgentSessionPendingProviderSwitch(record.pendingProviderSwitch)) &&
     (record.providerHandoff === undefined ||
@@ -255,6 +267,8 @@ export function isAgentSessionHarnessSwitchRow(row: unknown): row is AgentSessio
   return (
     isStructuredAgentId(row.fromAgent) &&
     isStructuredAgentId(row.toAgent) &&
+    (row.toHarnessInstanceId === undefined ||
+      isValidAntigravityInstanceId(row.toHarnessInstanceId)) &&
     (row.toModel === undefined ||
       (typeof row.toModel === 'string' &&
         row.toModel.length > 0 &&

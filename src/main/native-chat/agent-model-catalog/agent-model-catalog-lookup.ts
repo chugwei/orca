@@ -33,6 +33,7 @@ export function createAgentModelCatalogLookup(
       key: JSON.stringify([bindingKey, identity, passive]),
       launch: {
         agent: params.agent,
+        ...(params.harnessInstanceId ? { harnessInstanceId: params.harnessInstanceId } : {}),
         records,
         workspacePath: params.workspacePath,
         inSessionWorkspace: params.inSessionWorkspace,

@@ -25,6 +25,7 @@ import type { AgentModelCatalogReadOperation } from './agent-model-catalog-opera
 /** What a refresh resolves, captured when it starts; no reader's session, deadline or callback. */
 export type AgentModelCatalogLaunch = {
   agent: string
+  harnessInstanceId?: string
   records: AgentModelCatalogReadRecords
   workspacePath?: string | null
   inSessionWorkspace?: true

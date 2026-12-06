@@ -8,6 +8,7 @@ import {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import { acpPrivateTempConnect } from './acp-private-temp'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
@@ -39,6 +40,7 @@ export async function prepareAcpLaunch<
       account: Pick<AcpLaunchSpec['account'], 'prepare'>
     }
     antigravityChatAuth?: AntigravityChatAuthConfig
+    antigravityInstanceConfig?: AntigravityInstanceConfig
     release?: () => Promise<void>
     preparedAccount?: AcpPreparedAccount
     kept?: AcpKeptLaunch
@@ -70,7 +72,9 @@ export async function prepareAcpLaunch<
       const preparedAccount = await prepare(
         launch.env,
         launch.antigravityChatAuth,
-        closedBeforeSpawn
+        closedBeforeSpawn,
+        'chat',
+        launch.antigravityInstanceConfig
       ).catch((error: unknown) => {
         // A kept agent already runs on its login: only its reattach goes on, never a spawn.
         if (kept) {
@@ -105,7 +109,12 @@ function preparationFailureFor(closedBeforeSpawn: () => void) {
 export async function currentAcpLaunchAccount<
   Launch extends Pick<
     AcpStructuredLaunch,
-    'spec' | 'env' | 'antigravityChatAuth' | 'preparedAccount' | 'release'
+    | 'spec'
+    | 'env'
+    | 'antigravityChatAuth'
+    | 'antigravityInstanceConfig'
+    | 'preparedAccount'
+    | 'release'
   >
 >(launch: Launch, closedBeforeSpawn: () => void): Promise<Launch> {
   const prepared = launch.preparedAccount

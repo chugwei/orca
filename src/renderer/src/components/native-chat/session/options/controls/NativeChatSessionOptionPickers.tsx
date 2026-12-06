@@ -1,8 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import {
@@ -30,11 +29,19 @@ import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-c
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
-import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
+import { useAppStore } from '@/store/index'
+import { resolveAntigravityInstanceDisplay } from '@/components/settings/accounts/providers/antigravity-instance-display'
+import {
+  formatHarnessDisplayName,
+  NO_PENDING_PICKS,
+  pillAccessibleName,
+  type PendingPick,
+  withPendingValue
+} from './native-chat-session-option-pending-state'
 
 export type NativeChatSessionOptionPickersProps = {
   surface: SessionOptionsSurface | null
@@ -47,46 +54,6 @@ export type NativeChatSessionOptionPickersProps = {
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   /** Fixtures only: open the popover on initial mount. */
   defaultOpen?: boolean
-}
-
-/** A descriptor write in flight; its value shows until it settles. */
-type PendingPick = { id: string; value?: SessionOptionValue }
-const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
-
-// Show pending picks in place while open; refusal restores the host snapshot.
-function withPendingValue(
-  descriptor: SessionOptionDescriptor,
-  pending: PendingPick | null
-): SessionOptionDescriptor {
-  if (pending?.id !== descriptor.id) {
-    return descriptor
-  }
-  const { kind } = descriptor
-  if (kind.type === 'select' && typeof pending.value === 'string') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  if (kind.type === 'boolean' && typeof pending.value === 'boolean') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  return descriptor
-}
-
-// Keep visible value text inside the accessible name for voice control (WCAG 2.5.3).
-function pillAccessibleName(title: string, value: string, t: Translate = translate): string {
-  return value === title
-    ? title
-    : t('components.native-chat.composer.pillAccessibleName', '{{value0}} {{value1}}', {
-        value0: title,
-        value1: value
-      })
 }
 
 function SessionOptionPopover(props: {
@@ -142,9 +109,16 @@ function SessionOptionPopover(props: {
   const effortChoice =
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
+  const antigravityInstances = useAppStore((s) => s.settings?.antigravityInstances)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
-  const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
+  const shownInstance =
+    shownAgent === 'antigravity'
+      ? resolveAntigravityInstanceDisplay(antigravityInstances, harnessSwitch?.selectedInstanceId)
+      : null
+  const shownAgentLabel = shownAgent
+    ? formatHarnessDisplayName(shownAgent, harnessSwitch?.selectedInstanceId, antigravityInstances)
+    : null
   const modelLabel = pendingSwitch
     ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel)
     : liveModelLabel
@@ -175,7 +149,13 @@ function SessionOptionPopover(props: {
     ? t(
         'components.native-chat.harnessSwitch.pendingNextTurn',
         'Switches to {{agent}} for your next message',
-        { agent: structuredAgentLabel(pendingSwitch.agent) }
+        {
+          agent: formatHarnessDisplayName(
+            pendingSwitch.agent,
+            pendingSwitch.harnessInstanceId,
+            antigravityInstances
+          )
+        }
       )
     : null
   const modelName =
@@ -225,6 +205,7 @@ function SessionOptionPopover(props: {
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
         agentLabel={shownAgentLabel}
+        instanceAccentColor={shownInstance?.accentColor ?? null}
         modelLabel={modelLabel}
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}

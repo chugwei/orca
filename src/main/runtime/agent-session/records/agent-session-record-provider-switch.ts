@@ -18,6 +18,7 @@ import { withoutAgentSessionInstructionsKey } from './agent-session-instructions
 
 export type AgentSessionProviderSwitchCommit = {
   provider: StructuredAgentId
+  harnessInstanceId?: string
   accountHome: AgentSessionAccountHome
   options?: Record<string, string>
   permissionMode?: string
@@ -105,6 +106,7 @@ export function commitAgentSessionProviderSwitch(
     pendingProviderSwitch: _pending,
     providerHandoff: previousHandoff,
     providerContextBoundary: _previousBoundary,
+    harnessInstanceId: _previousHarnessInstanceId,
     launchedAccount: _launchedAccount,
     acquiredAccount: _acquiredAccount,
     launchArgs: _launchArgs,
@@ -135,6 +137,7 @@ export function commitAgentSessionProviderSwitch(
       ...switchedAtField,
       providerSwitchedAtFence: nextFence,
       provider: commit.provider,
+      ...(commit.harnessInstanceId ? { harnessInstanceId: commit.harnessInstanceId } : {}),
       accountHome: commit.accountHome,
       providerHandleChain: restoredChain,
       ...(restoredBoundary ? { providerContextBoundary: restoredBoundary } : {}),
@@ -155,6 +158,7 @@ export function commitAgentSessionProviderSwitch(
     ...switchedAtField,
     providerSwitchedAtFence: nextFence,
     provider: commit.provider,
+    ...(commit.harnessInstanceId ? { harnessInstanceId: commit.harnessInstanceId } : {}),
     accountHome: commit.accountHome,
     providerHandleChain: [],
     providerContextBoundary: nextBoundary,

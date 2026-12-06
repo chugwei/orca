@@ -145,3 +145,43 @@ export async function cleanupAcpListingSession(input: {
     await input.folder?.remove()
   }
 }
+
+export async function settleAtRestDiscoveryConnection<
+  T extends { rootVerdict: string; onExit: (cb: () => void) => void }
+>(
+  connection: T,
+  unclosed: Set<T>,
+  completions: Set<Promise<void>>,
+  removeScratch: () => Promise<void>,
+  release: () => void
+): Promise<{ releaseNext: () => void; clearedFolder: boolean }> {
+  if (connection.rootVerdict !== 'exited') {
+    const retainedRelease = release
+    connection.onExit(() => {
+      if (connection.rootVerdict !== 'exited' || !unclosed.delete(connection)) {
+        return
+      }
+      const cleanup = removeScratch().finally(() => {
+        retainedRelease()
+        completions.delete(cleanup)
+      })
+      completions.add(cleanup)
+    })
+    return { releaseNext: () => {}, clearedFolder: false }
+  }
+  unclosed.delete(connection)
+  await removeScratch()
+  return { releaseNext: release, clearedFolder: true }
+}
+
+export async function drainAtRestCompletions(
+  completions: Set<Promise<void>>,
+  unclosed: Set<unknown>
+): Promise<void> {
+  while (completions.size) {
+    await Promise.all(completions)
+  }
+  if (unclosed.size) {
+    throw new Error('ACP command discovery could not prove its owners stopped')
+  }
+}

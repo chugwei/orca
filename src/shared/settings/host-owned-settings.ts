@@ -11,6 +11,7 @@ import {
   DEFAULT_TERMINAL_THEME_LIGHT,
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
+import { AntigravityInstanceMapSchema } from '../agent-accounts/antigravity/antigravity-instance-types'
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */
 const HostOwnedSettingsSchema = z.object({
@@ -38,7 +39,8 @@ const HostOwnedSettingsSchema = z.object({
   terminalUseSeparateLightTheme: z.boolean(),
   // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
   antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca']),
-  antigravityServerAutoUpdateEnabled: z.boolean()
+  antigravityServerAutoUpdateEnabled: z.boolean(),
+  antigravityInstances: AntigravityInstanceMapSchema
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<NonNullable<GlobalSettings[K]>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
@@ -66,7 +68,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
   terminalUseSeparateLightTheme: true,
   antigravityGoogleSignIn: 'auto',
-  antigravityServerAutoUpdateEnabled: true
+  antigravityServerAutoUpdateEnabled: true,
+  antigravityInstances: {}
 }
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options

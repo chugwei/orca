@@ -140,6 +140,7 @@ export async function appendHarnessSwitchDivider(
     dividerItemId: string
     fromProvider: StructuredAgentId
     toProvider: StructuredAgentId
+    toHarnessInstanceId?: string
     toModel?: string
     fence: number
   }
@@ -153,6 +154,7 @@ export async function appendHarnessSwitchDivider(
       harnessSwitch: {
         fromAgent: args.fromProvider,
         toAgent: args.toProvider,
+        ...(args.toHarnessInstanceId ? { toHarnessInstanceId: args.toHarnessInstanceId } : {}),
         ...(args.toModel ? { toModel: args.toModel } : {})
       }
     },

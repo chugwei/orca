@@ -11,6 +11,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'sessionId'
   | 'location'
   | 'provider'
+  | 'harnessInstanceId'
   | 'accountHome'
   | 'options'
   | 'launchArgs'
@@ -33,6 +34,7 @@ export function agentSessionRecordIdentityFields(
     sessionId: identity.sessionId,
     location: identity.location,
     provider: identity.provider,
+    ...(identity.harnessInstanceId ? { harnessInstanceId: identity.harnessInstanceId } : {}),
     accountHome: identity.accountHome,
     ...(identity.forkedFrom ? { forkedFrom: identity.forkedFrom } : {}),
     ...(Object.keys(options).length > 0 ? { options } : {}),

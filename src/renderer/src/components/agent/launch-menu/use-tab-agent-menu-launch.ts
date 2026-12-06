@@ -92,6 +92,9 @@ export function useTabAgentMenuLaunch({
             }
           : {}),
         agent,
+        ...(agent === 'antigravity' && draft?.harnessInstanceId
+          ? { harnessInstanceId: draft.harnessInstanceId }
+          : {}),
         ...(draft
           ? agentPickerFreshLaunchInputs(
               draft,

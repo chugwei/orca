@@ -10,6 +10,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
   envelope: AgentSessionMutationEnvelope
   worktree: string
   agent: string
+  harnessInstanceId?: string
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   tabId?: string
@@ -24,6 +25,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
     fields: {
       worktree: params.worktree,
       agent: params.agent,
+      harnessInstanceId: params.harnessInstanceId,
       resumeFrom: params.resumeFrom,
       forkFrom: params.forkFrom,
       tabId: params.tabId,

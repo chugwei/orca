@@ -14,6 +14,7 @@ import { AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH as MAX_RESPONSE_OPTION_ID_L
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { SOURCE_FIELDS, ResumeWriterAdmission } from './structured-agent-session-resume-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { AntigravityInstanceIdSchema } from '../../agent-accounts/antigravity/antigravity-instance-types'
 
 export const ProviderHandle = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -83,6 +84,7 @@ export const CreateSupportParams = lazyZodSchema(() =>
     .object({
       worktree: Identifier('Invalid worktree selector'),
       agent: StructuredAgent,
+      harnessInstanceId: AntigravityInstanceIdSchema.optional(),
       resumeFrom: ResumeWriterAdmission.optional()
     })
     .strict()
@@ -104,6 +106,7 @@ export const SendParams = lazyZodSchema(() =>
       targetSelection: z
         .object({
           agent: StructuredAgent,
+          harnessInstanceId: AntigravityInstanceIdSchema.optional(),
           options: AgentSessionOptions.optional(),
           permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
         })
@@ -134,6 +137,7 @@ export const CreateIntentParams = lazyZodSchema(() =>
       envelope: MutationEnvelope,
       worktree: Identifier('Invalid worktree selector'),
       agent: StructuredAgent,
+      harnessInstanceId: AntigravityInstanceIdSchema.optional(),
       ...SOURCE_FIELDS,
       ...CREATE_TAB_FIELDS,
       /** Both fields require `agentSession.create.message.v1` on the executing host. */

@@ -4,10 +4,6 @@ import {
 } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import type { McpServer } from '../generated/acp-protocol.generated'
-import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
-import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
-import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
-import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import {
   overlayEnvironmentVariables,
@@ -22,35 +18,28 @@ import {
 // Launch from durable record values for the working directory, pinned account and resume session.
 
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import {
+  resolveAntigravityInstanceChatAuth,
+  type AntigravityInstanceConfig
+} from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
+import { resolveAntigravityInstanceByHome } from '../../antigravity/antigravity-instance-home'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
-import {
-  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV,
-  withNativeChatVisualsEnv
-} from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import type { SavedProviderTurnReads } from '../../native-chat/agent-session-journal/journal-provider-turn-saved'
-import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
+import { loadAcpSkillRoots, type AcpLaunchVisualsDeps } from './acp-structured-launch-skill-roots'
 import {
-  childEnvironmentView,
-  loadAcpSkillRoots,
-  type AcpLaunchVisualsDeps
-} from './acp-structured-launch-skill-roots'
-import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
+  assembleAcpLaunchToolsAndInstructions,
+  finalizeAcpStructuredLaunchResult
+} from './acp-structured-launch-tools'
 import { noteManagedServerUse } from '../../node-runtime/managed-runtime-release'
-import {
-  acpInstructionsLaunchFields,
-  acpInstructionsWithVisuals,
-  visualsByInstructions,
-  type AcpInstructionsLaunchFields
-} from './acp-visuals-instructions'
+import { visualsByInstructions, type AcpInstructionsLaunchFields } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
 
@@ -67,6 +56,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpInstructionsLaunchFields & {
     spec: AcpLaunchSpec
     antigravityChatAuth?: AntigravityChatAuthConfig
+    antigravityInstanceConfig?: AntigravityInstanceConfig
     args: string[]
     cwd: string
     /** Sealed for spawns; recovery reads use the unsealed agent environment. */
@@ -155,12 +145,22 @@ async function readAcpLaunchInvocation(
     overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
   )
   const commandSettings = deps.resolveCommandSettings?.()
-  const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
+  const antigravityInstanceConfig =
+    resolveAntigravityInstanceByHome(commandSettings?.antigravityInstances, accountHome) ??
+    undefined
+  const auth = launchAntigravityChatAuth(
+    baseSpec,
+    antigravityInstanceConfig
+      ? resolveAntigravityInstanceChatAuth(antigravityInstanceConfig)
+      : commandSettings?.antigravityChatAuth
+  )
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
   const scrubbed = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
-  const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
+  const authEnv = auth
+    ? await antigravityChatAuthEnvironment(auth, env, antigravityInstanceConfig?.apiKeyRef)
+    : undefined
   if (auth) {
     assertStructuredAgentResolutionCurrent(deps.operation)
   }
@@ -186,7 +186,13 @@ async function readAcpLaunchInvocation(
     }
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
-  return { ...invocation, ...resolved, spec, ...(auth ? { antigravityChatAuth: auth } : {}) }
+  return {
+    ...invocation,
+    ...resolved,
+    spec,
+    ...(auth ? { antigravityChatAuth: auth } : {}),
+    ...(antigravityInstanceConfig ? { antigravityInstanceConfig } : {})
+  }
 }
 
 export function acpStructuredLaunchPart(
@@ -209,7 +215,16 @@ export function acpStructuredLaunchPart(
       ...(deps.inheritedEnv ? { inheritedEnv: deps.inheritedEnv } : {}),
       dataDirectory: deps.dataDirectory
     })
-    const { env, envToDelete, command, prefixArgs, spec, antigravityChatAuth, version } = invocation
+    const {
+      env,
+      envToDelete,
+      command,
+      prefixArgs,
+      spec,
+      antigravityChatAuth,
+      antigravityInstanceConfig,
+      version
+    } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
     const cwd = await basis.launchDirectory()
     const visuals = spec.skillRoots || visualsByInstructions(spec) ? await basis.visuals() : null
@@ -244,88 +259,60 @@ export function acpStructuredLaunchPart(
     const loaded = skill?.loaded ?? []
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
     const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
-    // The agent's own servers, which a same-named server from the host's list leaves running. Like
-    // its other tools, a read-only session gets none.
-    const ownServers = basis.readOnly
-      ? []
-      : ((await spec.ownMcpServers?.({
-          cwd,
-          env: childEnvironmentView(env, inherited, envToDelete),
-          version: launchedVersion
-        })) ?? [])
-    // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
-    const also = ownServers.map((one) => one.name)
-    const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecRelays(spec) }
-    const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
-    // Why a bot's tools are off for this agent; its chat starts without them and is told so.
-    const toolsOff = tools.servers.length > 0 ? spec.botToolsOff : undefined
-    const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
-    const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
-    const delivered = await acpInstructionsWithVisuals(
+    // The agent's own servers leave matching host servers running; read-only sessions get none.
+    const {
+      tools,
+      instructions,
+      visualsLoaded,
+      launched,
+      mcpServers,
+      toolsKey,
+      instructionLaunchFields
+    } = await assembleAcpLaunchToolsAndInstructions({
+      basis,
       spec,
-      deps,
-      {
-        sessionId: identity.sessionId,
-        text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
-        env: childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
-        cwd,
-        version: probedVersion
-      },
-      visuals && !skillLoaded ? visuals : null
-    )
-    const instructions = delivered.launch
-    const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
-    const launched = overlayLaunchEnvironment(afterSkill, process.platform, instructions?.env)
-    // The host list's never shares a name with the agent's own (above).
-    // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
-    const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
-    const { mcpServers, toolsKey } = await acpLaunchServers(tools, ownServers, toolsOff, ownRead, {
-      agent: spec.agent,
-      dataDirectory: deps.dataDirectory
+      sessionId: identity.sessionId,
+      cwd,
+      afterSkill,
+      inherited,
+      launchedVersion,
+      probedVersion,
+      loaded,
+      linked,
+      linkedRoot,
+      visuals,
+      skillLoaded,
+      dataDirectory: deps.dataDirectory,
+      deps
     })
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
-    // A load restores the conversation's own model, and a stale role there would stop the agent
-    // before it opens; resumed chats apply their model through the session instead.
-    const model = spec.launchesWithModel && !head ? record.options?.model : undefined
-    const args = [
-      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model }),
-      ...userArgs,
-      ...(skill?.args ?? []),
-      ...(instructions?.args ?? [])
-    ]
-    return {
-      launch: {
-        spec: effectiveSpec,
-        ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
-        command,
-        prefixArgs,
-        args: [...prefixArgs, ...args],
-        fullAccess,
-        ...acpInstructionsLaunchFields(instructions),
-        ...(mcpServers.length > 0 ? { mcpServers } : {}),
-        ...(toolsKey ? { toolsKey } : {}),
-        // A token this app's tool relay issued for this run ends with it, so the agent does too.
-        ...(tools.appBound ? { appBoundGrants: true as const } : {}),
-        ...(model ? { launchModel: model } : {}),
-        ...(launchedVersion ? { version: launchedVersion } : {}),
-        accountHome,
-        ...(movedHome ? { launchedAccountHome: movedHome } : {}),
-        ...(kept ? { kept } : {}),
-        resume: await resolveAcpLaunchResume({
-          agent: spec.agent,
-          sessionId: identity.sessionId,
-          dialect: spec.dialect,
-          providerHandleChain: record.providerHandleChain,
-          savedSession: deps.savedSession
-        })
-      },
-      env: withNativeChatVisualsEnv(withSessionMcpToolsEnv(launched.env, tools), visualsLoaded),
-      inheritedEnvToDelete: [
-        ...launched.envToDelete,
-        // An inherited scratch directory belongs to a different chat.
-        ...(visualsLoaded ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
-        LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
-      ]
-    }
+    return finalizeAcpStructuredLaunchResult({
+      spec,
+      effectiveSpec,
+      antigravityChatAuth,
+      antigravityInstanceConfig,
+      command,
+      prefixArgs,
+      userArgs,
+      skill,
+      instructions,
+      instructionLaunchFields,
+      mcpServers,
+      toolsKey,
+      appBound: Boolean(tools.appBound),
+      fullAccess,
+      launchedVersion,
+      accountHome,
+      movedHome,
+      kept,
+      head,
+      savedOptionsModel: record.options?.model,
+      sessionId: identity.sessionId,
+      providerHandleChain: record.providerHandleChain,
+      savedSession: deps.savedSession,
+      launched,
+      tools,
+      visualsLoaded
+    })
   })
 }

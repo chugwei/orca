@@ -27,6 +27,25 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isAntigravityInstanceAccountHome } from '../../../antigravity/antigravity-instance-home'
+import { syncRefreshedInstanceCredentialsToVault } from '../../../antigravity/antigravity-instance-credentials'
+
+function scheduleInstanceVaultSync(
+  home: AcpStructuredLaunch['accountHome'],
+  accountId: string | undefined
+): void {
+  const homePath = home ? agentSessionAccountHomePath(home) : null
+  if (!home || !homePath || !accountId || !isAntigravityInstanceAccountHome(home)) {
+    return
+  }
+  void import('../../../antigravity/native-account-host')
+    .then(({ getAntigravityAccountService }) => getAntigravityAccountService({ runtime: 'host' }))
+    .then((accountService) =>
+      syncRefreshedInstanceCredentialsToVault(homePath, accountId, accountService)
+    )
+    .catch(() => undefined)
+}
 
 type SpawnSlot = {
   lane: AcpStructuredLane | null
@@ -178,9 +197,20 @@ export async function spawnAcpStructuredConnection(input: {
               const accountKey = sharedLaunchAccountKey(spawning)
               const readDirectLoginRevision =
                 accountKey === '' ? spawning.spec.launchAccount?.directLoginRevision : undefined
-              const authSignature = spawning.antigravityChatAuth
-                ? JSON.stringify(spawning.antigravityChatAuth)
-                : undefined
+              const instanceConfig = spawning.antigravityInstanceConfig
+              const authSignature =
+                spawning.antigravityChatAuth || instanceConfig
+                  ? JSON.stringify({
+                      ...spawning.antigravityChatAuth,
+                      ...(instanceConfig
+                        ? {
+                            instanceId: instanceConfig.id,
+                            accountId: instanceConfig.accountId ?? null,
+                            apiKeyRef: instanceConfig.apiKeyRef ?? null
+                          }
+                        : {})
+                    })
+                  : undefined
               const stripArgs =
                 typeof spec.sharedServer === 'object' ? spec.sharedServer.stripArgs : undefined
               try {
@@ -204,11 +234,17 @@ export async function spawnAcpStructuredConnection(input: {
                   closedBeforeSpawn,
                   resolveCwd: spec.processCwd,
                   logger: deps.logger,
-                  onServerSpawned: (server) =>
+                  onServerSpawned: (server) => {
                     spec.launchAccount?.spawned?.(server, {
                       sessionId,
                       ...(accountKey === undefined ? {} : { key: accountKey })
                     })
+                    if (instanceConfig?.accountId) {
+                      server.onExit(() =>
+                        scheduleInstanceVaultSync(launch.accountHome, instanceConfig.accountId)
+                      )
+                    }
+                  }
                 })
               } catch (error) {
                 await spawning.release?.().catch(() => undefined)
@@ -222,6 +258,14 @@ export async function spawnAcpStructuredConnection(input: {
               const connect =
                 preflighted ?? (await acpLaunchConnect(deps, launch, closedBeforeSpawn))
               opened = shared.connecting(connect)({ ...processLaunch, cwd }, connectionOptions)
+            }
+            if (launch.antigravityInstanceConfig?.accountId) {
+              opened.onExit(() =>
+                scheduleInstanceVaultSync(
+                  launch.accountHome,
+                  launch.antigravityInstanceConfig?.accountId
+                )
+              )
             }
             if (!spec.permissionModeConfig) {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')

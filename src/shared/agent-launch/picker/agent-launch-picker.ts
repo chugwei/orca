@@ -58,6 +58,8 @@ export type AgentPickerEntry = {
 export type AgentPickerDraft = {
   agent: TuiAgent
   surface: AgentPickerSurface
+  /** Optional Antigravity harness instance id when targeting a custom Antigravity instance. */
+  harnessInstanceId?: string
   choices: AgentDedicatedChoices
   argumentsOwner?: string
   arguments?: string | null

@@ -5,6 +5,7 @@ import {
   AGENT_SESSION_WIRE_REFUSAL_CODES,
   agentSessionRefusalFromReference,
   isAgentSessionRefusalError,
+  refuse,
   refuseUnclassified,
   type AgentSessionWireRefusal,
   type AgentSessionWireRefusalCode
@@ -80,5 +81,27 @@ export async function resolveUncommittedStructuredCreate<TPrepared>(
         ? { ...refusal, createAttemptRefusedBeforeCommit: true }
         : refusal
     }
+  }
+}
+
+export function structuredCreateTabUnconfirmedRefusal(
+  logger: {
+    warn: (message: string, fields: { scope: string; sessionId: string; error: unknown }) => void
+  },
+  sessionId: string,
+  error: unknown
+): { ok: false; refusal: AgentSessionWireRefusal } {
+  logger.warn('publishing the tab of a created chat failed', {
+    scope: 'create-tab-publication',
+    sessionId,
+    error
+  })
+  return {
+    ok: false,
+    refusal: refuse(
+      'agent_session_operation_unknown',
+      { reason: 'tabUnconfirmed' },
+      'The chat may have been created, but its tab could not be confirmed.'
+    )
   }
 }

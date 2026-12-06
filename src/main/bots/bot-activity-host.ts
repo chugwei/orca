@@ -267,7 +267,12 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       const now = Date.now()
       const setting = botLookAround(bot)
       const state = runtime.lookAround.get(bot.id)
-      const selected = selectedSavedAccount(bot.agent)
+      const instanceAccount =
+        bot.agent === 'antigravity' && bot.harnessInstanceId
+          ? (runtime.requireStore().getSettings().antigravityInstances?.[bot.harnessInstanceId]
+              ?.accountId ?? undefined)
+          : undefined
+      const selected = instanceAccount ?? selectedSavedAccount(bot.agent)
       const nextAt = lookAroundNextAt(setting, state, now, selected)
       const dueNow = !bot.paused && lookAroundDueAt(setting, state, now, false, selected) !== null
       return lookAroundUpNext(runtime.lookAround, bot, now, nextAt, dueNow)

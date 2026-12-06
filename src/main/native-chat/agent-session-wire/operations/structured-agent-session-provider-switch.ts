@@ -31,6 +31,7 @@ import {
   hostSupportsTargetAgent,
   sessionOwesWorkForProviderSwitch
 } from './structured-agent-session-provider-switch-commit'
+import { toOptionalAntigravityInstanceId } from '../../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 
 export {
   commitPendingStructuredAgentSessionProviderSwitch,
@@ -41,6 +42,7 @@ export {
 export type SwitchStructuredAgentSessionProviderParams = {
   envelope: AgentSessionMutationEnvelope
   agent: StructuredAgentId
+  harnessInstanceId?: string
   accountHome: AgentSessionAccountHome | (() => Promise<AgentSessionAccountHome>)
   options?: Readonly<Record<string, string>>
   permissionMode?: string
@@ -72,8 +74,13 @@ function readReplayedSwitchResult(
 }
 
 function switchProviderFields(params: SwitchStructuredAgentSessionProviderParams) {
+  const harnessInstanceId =
+    params.agent === 'antigravity'
+      ? toOptionalAntigravityInstanceId(params.harnessInstanceId)
+      : undefined
   return {
     agent: params.agent,
+    ...(harnessInstanceId ? { harnessInstanceId } : {}),
     ...(params.options && Object.keys(params.options).length > 0
       ? { options: params.options }
       : {}),
@@ -171,8 +178,13 @@ export async function switchStructuredAgentSessionProvider(
           params.permissionMode,
           record.permissionMode
         )
+        const targetInstanceId =
+          params.agent === 'antigravity'
+            ? toOptionalAntigravityInstanceId(params.harnessInstanceId)
+            : undefined
+        const currentInstanceId = toOptionalAntigravityInstanceId(record.harnessInstanceId)
         const now = context.now()
-        if (params.agent === record.provider) {
+        if (params.agent === record.provider && targetInstanceId === currentInstanceId) {
           const hadPending = Boolean(record.pendingProviderSwitch)
           let current = hadPending
             ? await context.deps.store.updateRecord(sessionId, {
@@ -200,6 +212,9 @@ export async function switchStructuredAgentSessionProvider(
             ok: true,
             value: {
               agent: current.provider,
+              ...(current.harnessInstanceId
+                ? { harnessInstanceId: current.harnessInstanceId }
+                : {}),
               applied: hadPending ? 'immediate' : 'unchanged',
               options: current.options ?? {}
             }
@@ -220,6 +235,7 @@ export async function switchStructuredAgentSessionProvider(
         const stagePending = async (latest: AgentSessionRecord) => {
           const pending: AgentSessionPendingProviderSwitch = {
             provider: params.agent,
+            ...(targetInstanceId ? { harnessInstanceId: targetInstanceId } : {}),
             accountHome,
             ...(cleanOptions ? { options: cleanOptions } : {}),
             ...(permissionMode ? { permissionMode } : {}),
@@ -234,7 +250,12 @@ export async function switchStructuredAgentSessionProvider(
           context.publishWorkChanged(sessionId)
           return {
             ok: true as const,
-            value: { agent: params.agent, applied: 'pending' as const, options: cleanOptions ?? {} }
+            value: {
+              agent: params.agent,
+              ...(targetInstanceId ? { harnessInstanceId: targetInstanceId } : {}),
+              applied: 'pending' as const,
+              options: cleanOptions ?? {}
+            }
           }
         }
         if (await sessionOwesWorkForProviderSwitch(context, sessionId, session)) {
@@ -264,6 +285,7 @@ export async function switchStructuredAgentSessionProvider(
         }
         const committed = await commitProviderSwitchOnRecord(context, sessionId, session, latest, {
           provider: params.agent,
+          ...(targetInstanceId ? { harnessInstanceId: targetInstanceId } : {}),
           accountHome,
           options: cleanOptions,
           permissionMode
@@ -272,6 +294,9 @@ export async function switchStructuredAgentSessionProvider(
           ok: true,
           value: {
             agent: committed.provider,
+            ...(committed.harnessInstanceId
+              ? { harnessInstanceId: committed.harnessInstanceId }
+              : {}),
             applied: 'immediate',
             options: committed.options ?? {}
           }

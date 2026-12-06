@@ -28,6 +28,7 @@ import {
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { toOptionalAntigravityInstanceId } from '../../../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import { useBotSettingsModel } from './use-bot-settings-model'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -40,16 +41,32 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
   // The permission has its own subpage; the picker sets the agent and what it runs on.
-  const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
+  const setAgentSetup = async ({
+    agent,
+    harnessInstanceId,
+    launch
+  }: BotAgentSetup): Promise<void> => {
+    const nextInstanceId =
+      agent === 'antigravity' ? (toOptionalAntigravityInstanceId(harnessInstanceId) ?? null) : null
+    const currentInstanceId =
+      bot.agent === 'antigravity'
+        ? (toOptionalAntigravityInstanceId(bot.harnessInstanceId) ?? null)
+        : null
     if (agent === bot.agent) {
-      if (JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
-        await update({ launch: launch ?? null })
+      if (
+        JSON.stringify(launch) !== JSON.stringify(bot.launch) ||
+        nextInstanceId !== currentInstanceId
+      ) {
+        await update({
+          launch: launch ?? null,
+          harnessInstanceId: nextInstanceId
+        })
       }
       return
     }
     if (
       !(await confirmAgentSwitch(bot, agent)) ||
-      !(await update({ agent, launch: launch ?? null }))
+      !(await update({ agent, launch: launch ?? null, harnessInstanceId: nextInstanceId }))
     ) {
       return
     }
@@ -71,7 +88,12 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
         <BotAgentLaunchPicker
           model={menu.model}
           choices={menu.choices}
-          value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
+          value={{
+            agent: bot.agent,
+            harnessInstanceId: bot.harnessInstanceId,
+            launch: bot.launch,
+            permissionMode: bot.permissionMode
+          }}
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}

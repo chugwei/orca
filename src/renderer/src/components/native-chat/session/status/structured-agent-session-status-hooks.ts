@@ -158,6 +158,7 @@ function pendingSwitchKey(pending: AgentSessionPendingProviderSwitchSummary | un
   }
   return [
     pending.agent,
+    pending.harnessInstanceId ?? '',
     pending.model ?? '',
     pending.effort ?? '',
     pending.fastMode ?? '',
@@ -179,9 +180,10 @@ export function useStructuredAgentSessionPendingSwitch(
     if (!key) {
       return null
     }
-    const [agent, model, effort, fastMode, serviceTier] = key.split('\u0000')
+    const [agent, harnessInstanceId, model, effort, fastMode, serviceTier] = key.split('\u0000')
     return {
       agent,
+      ...(harnessInstanceId ? { harnessInstanceId } : {}),
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
       ...(fastMode ? { fastMode } : {}),
@@ -199,6 +201,7 @@ function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): strin
     summary.stopping ? 1 : 0,
     structuredAgentSessionOptionStamp(summary),
     summary.agent ?? null,
+    summary.harnessInstanceId ?? null,
     summary.pendingProviderSwitch ?? null
   ])
 }
@@ -212,6 +215,7 @@ export function useStructuredAgentSessionHostExecution(
   stopping: boolean
   optionStamp: string
   agent: string | null
+  harnessInstanceId: string | null
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
 } {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
@@ -222,12 +226,20 @@ export function useStructuredAgentSessionHostExecution(
   )
   return useMemo(() => {
     if (!key) {
-      return { phase: null, stopping: false, optionStamp: '', agent: null, pendingSwitch: null }
+      return {
+        phase: null,
+        stopping: false,
+        optionStamp: '',
+        agent: null,
+        harnessInstanceId: null,
+        pendingSwitch: null
+      }
     }
-    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, pendingSwitch]: [
+    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, instanceRaw, pendingSwitch]: [
       string | null,
       number,
       string,
+      string | null,
       string | null,
       AgentSessionPendingProviderSwitchSummary | null
     ] = JSON.parse(key)
@@ -236,6 +248,7 @@ export function useStructuredAgentSessionHostExecution(
       stopping: stoppingRaw === 1,
       optionStamp: optionStamp ?? '',
       agent: agentRaw || null,
+      harnessInstanceId: instanceRaw || null,
       pendingSwitch: pendingSwitch ?? null
     }
   }, [key])

@@ -220,6 +220,8 @@ export type AgentSessionStatusSummary = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
+  /** Bound Antigravity instance id when non-default; absent for default or other providers. */
+  harnessInstanceId?: string
   /** Target harness staged while the active turn finishes; absent when none is pending. */
   pendingProviderSwitch?: AgentSessionPendingProviderSwitchSummary
   /** Null until the journal holds a persisted user or assistant message. */

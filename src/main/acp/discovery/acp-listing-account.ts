@@ -1,4 +1,5 @@
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { enterAcpListingGate } from './acp-listing-launch-gate'
@@ -14,14 +15,15 @@ export async function prepareAcpListingAccount(
   spec: Pick<AcpLaunchSpec, 'account' | 'launchAccount'>,
   env: Readonly<Record<string, string>>,
   antigravityChatAuth: AntigravityChatAuthConfig | undefined,
-  assertCurrent: () => void
+  assertCurrent: () => void,
+  antigravityInstanceConfig?: AntigravityInstanceConfig
 ): Promise<void> {
   // Saved accounts in one home (agy's): a listing reads the selected account's models too.
-  if (!antigravityChatAuth && !spec.launchAccount) {
+  if (!antigravityChatAuth && !antigravityInstanceConfig && !spec.launchAccount) {
     return
   }
   await spec.account
-    .prepare?.(env, antigravityChatAuth, assertCurrent, 'listing')
+    .prepare?.(env, antigravityChatAuth, assertCurrent, 'listing', antigravityInstanceConfig)
     .catch((error: unknown) => {
       if (error instanceof AcpListingRefused) {
         throw error
@@ -40,7 +42,8 @@ export async function enterAcpListingAccount(
   antigravityChatAuth: AntigravityChatAuthConfig | undefined,
   signal: AbortSignal,
   check: () => void,
-  accountHome: AgentSessionAccountHome
+  accountHome: AgentSessionAccountHome,
+  antigravityInstanceConfig?: AntigravityInstanceConfig
 ) {
   const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
   const gated = gate.signal ?? signal
@@ -49,7 +52,13 @@ export async function enterAcpListingAccount(
     check()
   }
   try {
-    await prepareAcpListingAccount(spec, env, antigravityChatAuth, current)
+    await prepareAcpListingAccount(
+      spec,
+      env,
+      antigravityChatAuth,
+      current,
+      antigravityInstanceConfig
+    )
     current()
   } catch (error) {
     gate.leave()

@@ -53,6 +53,8 @@ export type StructuredAgentAccountHomeRequest = {
   workspacePath: (() => Promise<string>) | null
   /** The permission mode a new chat starts in, when it names one. */
   permissionMode?: string
+  /** Optional isolated harness instance selector (e.g. non-default Antigravity instance). */
+  harnessInstanceId?: string
 }
 
 /** What resolving an account may ask of the runtime around it. */

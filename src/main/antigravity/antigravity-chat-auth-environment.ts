@@ -10,11 +10,12 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 /** Credentials Orca supplies for the chat's account type, over what the launch environment has. */
 export async function antigravityChatAuthEnvironment(
   auth: AntigravityChatAuthConfig,
-  env: Readonly<Record<string, string>>
+  env: Readonly<Record<string, string>>,
+  apiKeyRef?: string
 ): Promise<Record<string, string>> {
   if (auth.method === 'gemini-api-key') {
     // A key pasted in Settings wins over GEMINI_API_KEY.
-    const saved = await readAntigravityChatApiKey()
+    const saved = await readAntigravityChatApiKey(apiKeyRef)
     return saved ? { GEMINI_API_KEY: saved } : {}
   }
   return auth.method === 'agent-platform' ? agentPlatformEnvironment(auth, env) : {}

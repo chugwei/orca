@@ -33,6 +33,7 @@ import type { VoiceSettings } from '../../../../shared/speech/speech-types'
 import { dictationShortcutModeSettings } from '../../../../shared/speech/dictation/dictation-shortcut-mode'
 import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
+import { normalizeAntigravityInstances } from '../../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -209,7 +210,8 @@ export function normalizeLoadedGlobalSettings(
       parsed.settings?.commitMessageAi ?? defaults.settings.commitMessageAi
     ),
     voice: { ...voice, sttModel: replaceRetiredSpeechModelId(voice.sttModel) },
-    voiceDictationModeDefaultedToAuto: true
+    voiceDictationModeDefaultedToAuto: true,
+    antigravityInstances: normalizeAntigravityInstances(parsed.settings?.antigravityInstances)
   }
 }
 

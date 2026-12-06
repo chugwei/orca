@@ -108,6 +108,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         envelope: params.envelope,
         worktree: params.worktree,
         agent: params.agent,
+        ...(params.harnessInstanceId ? { harnessInstanceId: params.harnessInstanceId } : {}),
         caller: callerFor(ctx),
         structuredAgentCliSourceEvidence: ctx.structuredAgentCliSourceEvidence,
         ...(params.resumeFrom ? { resumeFrom: params.resumeFrom } : {}),

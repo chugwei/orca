@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { AntigravityChatAuthConfig } from '../../agent-accounts/antigravity/antigravity-chat-auth-config'
+import { AntigravityInstanceIdSchema } from '../../agent-accounts/antigravity/antigravity-instance-types'
 
 export const AntigravityAccountTargetParams = lazyZodSchema(() =>
   z
@@ -74,7 +75,20 @@ export const AntigravityChatSignInCompleteParams = lazyZodSchema(() =>
 
 export const AntigravityChatApiKeySaveParams = lazyZodSchema(() =>
   z.strictObject({
-    apiKey: z.string().trim().min(1).max(512)
+    apiKey: z.string().trim().min(1).max(512),
+    apiKeyRef: z.string().trim().min(1).max(128).optional()
+  })
+)
+
+export const AntigravityInstanceTargetParams = lazyZodSchema(() =>
+  z.strictObject({
+    instanceId: AntigravityInstanceIdSchema
+  })
+)
+
+export const AntigravityInstanceApiKeyRefParams = lazyZodSchema(() =>
+  z.strictObject({
+    apiKeyRef: z.string().trim().min(1).max(128).optional()
   })
 )
 

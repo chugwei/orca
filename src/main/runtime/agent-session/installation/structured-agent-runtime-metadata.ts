@@ -33,6 +33,8 @@ import {
   isManagedAgentCli,
   managedAgentCli
 } from '../../../managed-agent-cli/managed-agent-cli-registry'
+import { isDefaultAntigravityInstanceId } from '../../../../shared/agent-accounts/antigravity/antigravity-instance-types'
+import { antigravityInstanceAccountHome } from '../../../antigravity/antigravity-instance-home'
 import type {
   StructuredAgentAccountHomeRequest,
   StructuredAgentChatProgram,
@@ -107,9 +109,16 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
     // New chats and their model catalog prefer a compatible host program, which a chat's account
     // home then pins; reads such as Orca's own sign-in keep the agent's account.
     resolveAccountHome: async (
-      { launchEnv, purpose, permissionMode },
+      { launchEnv, purpose, permissionMode, harnessInstanceId },
       { stateDirectory, hostLaunchEnvironment, hostSettings }
     ) => {
+      if (
+        spec.agent === 'antigravity' &&
+        harnessInstanceId &&
+        !isDefaultAntigravityInstanceId(harnessInstanceId)
+      ) {
+        return antigravityInstanceAccountHome(stateDirectory, harnessInstanceId)
+      }
       // A host program without the chat's permission mode never takes it; `own` sets none.
       const host =
         spec.hostBackend &&
@@ -120,7 +129,14 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
           ? await hostLaunchEnvironment(spec.agent)
               .then((env) =>
                 purpose === 'catalog'
-                  ? selectAcpHostAccountHomeForCatalog(spec, env, stateDirectory, hostSettings())
+                  ? selectAcpHostAccountHomeForCatalog(
+                      spec,
+                      env,
+                      stateDirectory,
+                      hostSettings(),
+                      undefined,
+                      harnessInstanceId
+                    )
                   : // A chat starting is someone using the agent, so its program may be asked.
                     selectAcpHostAccountHome(spec, env, stateDirectory, hostSettings(), {
                       startsProgram: true

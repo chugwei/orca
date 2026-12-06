@@ -105,6 +105,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
+  harnessInstanceId?: string
   dispatchId: string
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
@@ -139,6 +140,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     runtime: args.runtime,
     worktreeId: args.worktreeId,
     agent: args.agent,
+    ...(args.harnessInstanceId ? { harnessInstanceId: args.harnessInstanceId } : {}),
     dispatchId: args.dispatchId,
     ...(options ? { options } : {})
   })

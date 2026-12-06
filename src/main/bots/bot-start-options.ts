@@ -12,6 +12,12 @@ type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
  * explicit default for the agent (Settings > Agents), else the agent's own default. A launch that
  * sets only options keeps them over that default.
  */
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  newChatPermissionMode
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
+
 export function botStartOptions(
   settings: () => LaunchSettings,
   bot: Pick<Bot, 'agent' | 'launch'>,
@@ -24,5 +30,25 @@ export function botStartOptions(
   return {
     ...explicitStructuredLaunchSeedOptions(settings(), bot.agent),
     ...own
+  }
+}
+
+export function resolveBotSessionStartOptions(
+  settings: () => LaunchSettings,
+  bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>,
+  background: boolean
+): Record<string, string> {
+  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
+  const saved = botStartOptions(settings, bot, background)
+  const launch = supportedStructuredSeedOptions(bot.agent, saved)
+  const dropped = Object.keys(saved).filter((key) => !(key in launch))
+  if (dropped.length) {
+    console.warn(
+      `[bots] ${bot.agent} no longer offers ${dropped.join(', ')}; starting without them`
+    )
+  }
+  return {
+    ...launch,
+    ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
   }
 }

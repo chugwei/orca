@@ -104,6 +104,7 @@ export async function commitProviderSwitchOnRecord(
   record: AgentSessionRecord,
   target: {
     provider: StructuredAgentId
+    harnessInstanceId?: string
     accountHome: AgentSessionAccountHome
     options?: Record<string, string>
     permissionMode?: string
@@ -149,6 +150,7 @@ export async function commitProviderSwitchOnRecord(
     kind: 'commit-provider-switch',
     commit: {
       provider: target.provider,
+      ...(target.harnessInstanceId ? { harnessInstanceId: target.harnessInstanceId } : {}),
       accountHome: target.accountHome,
       options: target.options,
       permissionMode: target.permissionMode,
@@ -171,6 +173,7 @@ export async function commitProviderSwitchOnRecord(
       dividerItemId,
       fromProvider,
       toProvider: target.provider,
+      ...(target.harnessInstanceId ? { toHarnessInstanceId: target.harnessInstanceId } : {}),
       toModel: target.options?.model,
       fence: updated.lease.runtimeFence
     })
@@ -254,6 +257,7 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
   }
   await commitProviderSwitchOnRecord(context, sessionId, session, latest, {
     provider: pending.provider,
+    ...(pending.harnessInstanceId ? { harnessInstanceId: pending.harnessInstanceId } : {}),
     accountHome: pending.accountHome,
     options: pending.options,
     permissionMode: pending.permissionMode
@@ -300,13 +304,12 @@ export function createHostProviderSwitchHooks(
     },
     clearProviderHandoff: async (sessionId: string): Promise<void> => {
       const ctx = getContext()
-      if (!ctx.deps.store.getRecord(sessionId)?.providerHandoff) {
-        return
+      if (ctx.deps.store.getRecord(sessionId)?.providerHandoff) {
+        await ctx.deps.store.updateRecord(sessionId, {
+          kind: 'clear-provider-handoff',
+          now: ctx.now()
+        })
       }
-      await ctx.deps.store.updateRecord(sessionId, {
-        kind: 'clear-provider-handoff',
-        now: ctx.now()
-      })
     }
   }
 }

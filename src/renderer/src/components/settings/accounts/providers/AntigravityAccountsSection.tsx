@@ -41,6 +41,7 @@ import {
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
 import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
+import { AntigravityInstancesSection } from './AntigravityInstancesSection'
 
 export function AntigravityAccountsSection({
   owner,
@@ -306,6 +307,9 @@ export function AntigravityAccountsSection({
           />
         ) : null}
       </SettingsGroup>
+      {chatsHere ? (
+        <AntigravityInstancesSection owner={owner} accounts={state?.accounts ?? []} />
+      ) : null}
       {chats && !chatsHere ? (
         <ChatUnavailableOnWindowsNote label={t('accounts.antigravity.title', 'Antigravity')} />
       ) : null}

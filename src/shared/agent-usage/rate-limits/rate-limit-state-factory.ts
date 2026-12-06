@@ -29,6 +29,7 @@ export function createEmptyRateLimitState(overrides: Partial<RateLimitState> = {
     inactiveClaudeAccounts: [],
     inactiveCodexAccounts: [],
     antigravityAccounts: [],
+    antigravityInstances: {},
     ...overrides
   }
 }

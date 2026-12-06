@@ -25,7 +25,11 @@ import {
 import { acpClientInfo } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
 import { enterAcpListingAccount } from './acp-listing-account'
-import { acpListingSessionDiscard } from './acp-listing-session-discard'
+import {
+  acpListingSessionDiscard,
+  drainAtRestCompletions,
+  settleAtRestDiscoveryConnection
+} from './acp-listing-session-discard'
 import { supportsAcpStructuredLocation } from '../session/acp-structured-location-support'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { acpChatHomeNow } from '../launch/acp-launch-home-before-first-turn'
@@ -192,7 +196,15 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             // start writes for the method saved now.
             const auth = invocation.antigravityChatAuth
             const { env } = launch
-            gate = await enterAcpListingAccount(launchSpec, env, auth, signal, check, accountHome)
+            gate = await enterAcpListingAccount(
+              launchSpec,
+              env,
+              auth,
+              signal,
+              check,
+              accountHome,
+              invocation.antigravityInstanceConfig
+            )
             const gated = gate.signal
             discardSessions = acpListingSessionDiscard(
               spec.agent,
@@ -254,25 +266,17 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                 error: evidence.error
               })
             }
-            // Managed root completion ends this disposable owner; tree findings stay diagnostic.
-            if (connection.rootVerdict !== 'exited') {
-              const retainedRelease = release
-              release = () => {}
-              connection.onExit(() => {
-                if (connection.rootVerdict !== 'exited' || !unclosed.delete(connection)) {
-                  return
-                }
-                const cleanup = removeScratch().finally(() => {
-                  retainedRelease()
-                  completions.delete(cleanup)
-                })
-                completions.add(cleanup)
-              })
-              return
+            const settled = await settleAtRestDiscoveryConnection(
+              connection,
+              unclosed,
+              completions,
+              removeScratch,
+              release
+            )
+            release = settled.releaseNext
+            if (settled.clearedFolder) {
+              folder = undefined
             }
-            unclosed.delete(connection)
-            await removeScratch()
-            folder = undefined
           } finally {
             if (!owned) {
               await folder?.remove()
@@ -293,16 +297,8 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
       lifetime.abort(new Error('ACP command discovery stopped'))
       disposeCatalog()
     }
-    this.drain = async () => {
-      while (completions.size) {
-        await Promise.all(completions)
-      }
-      if (unclosed.size) {
-        throw new Error('ACP command discovery could not prove its owners stopped')
-      }
-    }
+    this.drain = () => drainAtRestCompletions(completions, unclosed)
   }
-
   async closeAll(): Promise<void> {
     this.dispose()
     await this.drain()

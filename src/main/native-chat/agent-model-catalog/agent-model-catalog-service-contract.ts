@@ -20,7 +20,10 @@ export type AgentModelCatalogServiceDeps = AgentModelCatalogWorkspaceDeps & {
   /** Unlaunchable records cannot authorize probing their account with a different host binary. */
   drivesRecord: (record: AgentModelCatalogRecord) => boolean
   /** Share the launch resolver so recordless reads use the account a new chat would pin. */
-  resolveAccountHome: (agent: string) => Promise<AgentSessionAccountHome>
+  resolveAccountHome: (
+    agent: string,
+    harnessInstanceId?: string
+  ) => Promise<AgentSessionAccountHome>
   probes?: Readonly<Partial<Record<string, AgentModelCatalogProbe>>>
   /** Agents whose listing never runs in warm-up. */
   listsOnDemand?: ReadonlySet<string>
@@ -64,6 +67,7 @@ export type AgentModelCatalogService = {
 
 export type AgentModelCatalogReadParams = {
   agent: string
+  harnessInstanceId?: string
   /** Older readers follow only actual wait expiry, so retain their terminal wait. */
   progress?: boolean
   records?: AgentModelCatalogReadRecords | null

@@ -8,6 +8,7 @@ import {
 import { resolveStructuredEnvAccountHomePath } from '../../runtime/agent-session/environment/structured-agent-account-home'
 
 import type { AcpPreparedAccount } from './acp-launch-contract'
+import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 
 type AccountPin = { accountHomeVariable: string } | { accountLocatorKind: 'opencode' }
 
@@ -25,7 +26,8 @@ export type AcpAccountBinding = {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig,
     assertCurrent?: () => void,
-    purpose?: 'chat' | 'listing'
+    purpose?: 'chat' | 'listing',
+    antigravityInstanceConfig?: AntigravityInstanceConfig
   ): Promise<AcpPreparedAccount | void>
 }
 

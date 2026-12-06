@@ -16,6 +16,7 @@ import {
   OptionsParams,
   StructuredAgent
 } from './structured-agent-session-core-params'
+import { AntigravityInstanceIdSchema } from '../../agent-accounts/antigravity/antigravity-instance-types'
 
 export {
   ProviderHandle,
@@ -132,6 +133,7 @@ export const AvailabilityParams = lazyZodSchema(() => z.strictObject({}))
 export const ModelCatalogParams = lazyZodSchema(() =>
   z.strictObject({
     agent: StructuredAgent,
+    harnessInstanceId: AntigravityInstanceIdSchema.optional(),
     sessionId: SessionId.optional(),
     worktree: Identifier('Invalid worktree selector').optional(),
     waitForListing: z.boolean().optional(),
@@ -273,6 +275,7 @@ export const SwitchProviderParams = lazyZodSchema(() =>
     .object({
       envelope: MutationEnvelope,
       agent: StructuredAgent,
+      harnessInstanceId: AntigravityInstanceIdSchema.optional(),
       options: AgentSessionOptions.optional(),
       permissionMode: Identifier('Invalid permission mode').optional()
     })

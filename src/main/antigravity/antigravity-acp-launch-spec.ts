@@ -63,6 +63,8 @@ import {
   isAntigravityHostAccountHome
 } from './antigravity-host-acp'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { isAntigravityInstanceAccountHome } from './antigravity-instance-home'
+import { createAntigravityInstanceLaunchSpec } from './antigravity-instance-launch-spec'
 import {
   antigravityOwnPermissionGrantsFullAccess,
   resolveAntigravityUserLaunchArgs
@@ -290,16 +292,31 @@ function agyOrcaHomeSpec(home: AgentSessionAccountHome): AcpLaunchSpec | null {
   }
 }
 
+function agyInstanceSpec(home: AgentSessionAccountHome): AcpLaunchSpec | null {
+  if (!isAntigravityInstanceAccountHome(home)) {
+    return null
+  }
+  return createAntigravityInstanceLaunchSpec({
+    baseAgySpec: ANTIGRAVITY_AGY_LAUNCH_SPEC,
+    orcaHomeTemplate: ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC,
+    home,
+    modelDiscovery: agySessionModelDiscovery(requireLegacyAgentSessionAccountHome(home).path)
+  })
+}
+
 export const ANTIGRAVITY_LAUNCH_SPEC = {
   ...ANTIGRAVITY_AGY_LAUNCH_SPEC,
   textTaskHome: (chatHome, folder) =>
     antigravityChatNamingHome(ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC, chatHome, folder),
   hostBackend: {
     spec: ANTIGRAVITY_AGY_LAUNCH_SPEC,
-    pins: (home) => isAntigravityHostAccountHome(home) || antigravityOrcaHomeFolder(home) !== null,
+    pins: (home) =>
+      isAntigravityHostAccountHome(home) ||
+      antigravityOrcaHomeFolder(home) !== null ||
+      isAntigravityInstanceAccountHome(home),
     ownLogin: isAntigravityHostAccountHome,
     followsSelectionBeforeFirstTurn: true,
-    specFor: agyOrcaHomeSpec,
+    specFor: (home) => agyInstanceSpec(home) ?? agyOrcaHomeSpec(home),
     otherSpecs: [ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC],
     // The saved method alone picks the home, so nothing here waits on agy.
     select: async (input) =>

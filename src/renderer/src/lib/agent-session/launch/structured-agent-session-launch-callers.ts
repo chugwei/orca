@@ -20,6 +20,8 @@ export type StructuredAgentLaunchOptions = StructuredLaunchPromptOptions & {
   requestId: string
   /** Background launches never ask host publication to select their tab. */
   activate?: boolean
+  /** Optional custom Antigravity harness instance ID when launching antigravity. */
+  harnessInstanceId?: string
   /** The caller keeps the prompt's text if it does not go out (notes), so no composer gets it. */
   promptKeptByCaller?: true
   /** An unsent composer draft that moves into this chat once its session exists. */

@@ -82,6 +82,7 @@ export function structuredAgentSessionStatusSummary({
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
     agent: session.params.provider,
+    ...(record?.harnessInstanceId ? { harnessInstanceId: record.harnessInstanceId } : {}),
     ...(pendingProviderSwitch ? { pendingProviderSwitch } : {}),
     ...(session.child || starting
       ? {

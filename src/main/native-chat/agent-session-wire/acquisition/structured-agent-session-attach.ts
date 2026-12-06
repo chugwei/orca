@@ -48,6 +48,7 @@ export type AgentSessionAttachParams = {
   location: AgentSessionExecutionLocation
   provider: StructuredAgentId
   agent: StructuredAgentId
+  harnessInstanceId?: string
   accountHome: AgentSessionAccountHome
   /** Retain native in params because fingerprints include it. */
   runtimeKind: 'native'
@@ -93,6 +94,7 @@ export function attachFingerprintFields(params: AgentSessionAttachParams): Recor
     location: params.location,
     provider: params.provider,
     agent: params.agent,
+    ...(params.harnessInstanceId ? { harnessInstanceId: params.harnessInstanceId } : {}),
     accountHome: params.accountHome,
     runtimeKind: params.runtimeKind,
     providerHandle: params.providerHandle,
@@ -211,6 +213,7 @@ export function reserveRequestFor(input: {
     sessionId: input.sessionId,
     location: params.location,
     provider: params.provider,
+    ...(params.harnessInstanceId ? { harnessInstanceId: params.harnessInstanceId } : {}),
     accountHome: params.accountHome,
     ...(params.options ? { options: params.options, models: input.models } : {}),
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId

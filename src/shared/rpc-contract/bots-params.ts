@@ -187,6 +187,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    harnessInstanceId,
     removeMember,
     removeMembers,
     addMembers,
@@ -259,6 +260,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (harnessInstanceId === null || (rest.agent !== undefined && rest.agent !== 'antigravity')) {
+    delete next.harnessInstanceId
+  } else if (harnessInstanceId !== undefined) {
+    next.harnessInstanceId = harnessInstanceId
   }
   return next
 }

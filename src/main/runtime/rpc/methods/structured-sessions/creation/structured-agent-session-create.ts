@@ -7,7 +7,6 @@ import { seededPermissionMode } from '../../../../../../shared/native-chat/input
 import { assertAgentPromptRequestActive } from '../../../../terminal/input/agent-prompt-signals'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
-  refuse,
   agentSessionRefusalError,
   AgentSessionRefusalError
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -35,7 +34,10 @@ import {
   type StructuredAgentCliSourceEvidence
 } from '../../../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { StructuredAgentId } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
+import {
+  resolveUncommittedStructuredCreate,
+  structuredCreateTabUnconfirmedRefusal
+} from './structured-agent-session-precommit-refusal'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
@@ -62,6 +64,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   envelope: AgentSessionMutationEnvelope
   worktree: string
   agent: StructuredAgentId
+  harnessInstanceId?: string
   caller: StructuredAgentSessionCaller
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
@@ -98,6 +101,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     envelope: args.envelope,
     worktree: args.worktree,
     agent: args.agent,
+    ...(args.harnessInstanceId ? { harnessInstanceId: args.harnessInstanceId } : {}),
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
@@ -252,19 +256,11 @@ export async function commitStructuredAgentSessionCreate(args: {
       ...(surfaceTabId ? { tabId: surfaceTabId } : {})
     })
   } catch (error) {
-    prepared.host.deps.logger.warn('publishing the tab of a created chat failed', {
-      scope: 'create-tab-publication',
-      sessionId: result.value.sessionId,
+    return structuredCreateTabUnconfirmedRefusal(
+      prepared.host.deps.logger,
+      result.value.sessionId,
       error
-    })
-    return {
-      ok: false,
-      refusal: refuse(
-        'agent_session_operation_unknown',
-        { reason: 'tabUnconfirmed' },
-        'The chat may have been created, but its tab could not be confirmed.'
-      )
-    }
+    )
   }
   // Read after publishing, which is what gives the chat its tab.
   const tabId = prepared.host.getSessionTabId?.(result.value.sessionId)
@@ -278,6 +274,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   envelope: AgentSessionMutationEnvelope
   worktree: string
   agent: StructuredAgentId
+  harnessInstanceId?: string
   activate: boolean
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>

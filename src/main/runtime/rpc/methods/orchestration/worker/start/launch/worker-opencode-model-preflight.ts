@@ -68,7 +68,11 @@ export async function resolveLocalWorkerStartLaunch(args: {
     openCodeModelLaunchSupported
   })
   const warning = probeDropWarning ?? prepared.launch.warning
-  return { ...prepared, ...(warning ? { warning } : {}) }
+  return {
+    ...prepared,
+    ...(launchParams.instance ? { instance: launchParams.instance } : {}),
+    ...(warning ? { warning } : {})
+  }
 }
 
 export async function prepareFederationWorkerLaunchOnHost(

@@ -23,10 +23,12 @@ import {
 import { isBotAgent, type BotAgent } from '../../../../shared/bot-types'
 import { keptSetupCatalog } from '../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 import { botLaunchFromChoices, type BotLaunch } from '../../../../shared/bots/bot-launch'
+import { toOptionalAntigravityInstanceId } from '../../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type { BotPermissionIntent } from './use-bot-agent-setup'
 
 export type BotAgentSetup = {
   agent: BotAgent
+  harnessInstanceId?: string
   launch?: BotLaunch
   permissionMode?: AgentChatPermissionMode
 }
@@ -45,8 +47,11 @@ function permissionOn(
 export function botAgentSetupFromDraft(agent: BotAgent, draft: AgentPickerDraft): BotAgentSetup {
   const launch = botLaunchFromChoices(draft.choices)
   const { permissionMode } = draft.choices
+  const harnessInstanceId =
+    agent === 'antigravity' ? toOptionalAntigravityInstanceId(draft.harnessInstanceId) : undefined
   return {
     agent,
+    ...(harnessInstanceId ? { harnessInstanceId } : {}),
     ...(launch ? { launch } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {})
   }
@@ -58,7 +63,7 @@ function botAgentSetupOnDefaults(
   value: BotAgentSetup,
   withPermission: boolean
 ): BotAgentSetup | undefined {
-  if (!value.launch && !(withPermission && value.permissionMode)) {
+  if (!value.launch && !value.harnessInstanceId && !(withPermission && value.permissionMode)) {
     return undefined
   }
   return {
@@ -99,7 +104,16 @@ function useBotAgentPickerEntries(
       const own = entry.agent === setup.agent
       // Another agent opens on its own defaults, keeping the bot's permission where it offers it.
       const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried)
-      const signature = JSON.stringify([own && setup.launch, permissionMode, withPermission])
+      const instanceId =
+        own && entry.agent === 'antigravity'
+          ? toOptionalAntigravityInstanceId(setup.harnessInstanceId)
+          : undefined
+      const signature = JSON.stringify([
+        own && setup.launch,
+        instanceId,
+        permissionMode,
+        withPermission
+      ])
       const previous = projections.get(entry)
       if (previous && previous.signature === signature) {
         return previous.entry
@@ -125,6 +139,7 @@ function useBotAgentPickerEntries(
         draft: {
           agent: entry.agent,
           surface: 'chat',
+          ...(instanceId ? { harnessInstanceId: instanceId } : {}),
           choices: {
             ...(own && setup.launch?.model ? { model: setup.launch.model } : {}),
             options: own ? { ...setup.launch?.options } : {},

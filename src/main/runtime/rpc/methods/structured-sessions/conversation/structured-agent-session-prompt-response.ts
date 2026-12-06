@@ -72,7 +72,8 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
           ctx.runtime.resolveStructuredAgentAccountHome(params.agent, 'launch', {
             worktree: record ? `id:${record.location.workspaceId}` : '',
             location: record?.location ?? null,
-            launchDirectory: record?.launchDirectory
+            launchDirectory: record?.launchDirectory,
+            ...(params.harnessInstanceId ? { harnessInstanceId: params.harnessInstanceId } : {})
           })
       })
     }

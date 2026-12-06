@@ -30,15 +30,19 @@ async function assertGoogleAcceptsKey(apiKey: string): Promise<void> {
 }
 
 export async function readAntigravityChatApiKeyStatus(
-  launchEnv: () => Promise<Readonly<Record<string, string>>>
+  launchEnv: () => Promise<Readonly<Record<string, string>>>,
+  apiKeyRef?: string
 ): Promise<AntigravityChatApiKeyStatus> {
-  const [saved, env] = await Promise.all([hasAntigravityChatApiKey(), launchEnv()])
+  const [saved, env] = await Promise.all([hasAntigravityChatApiKey(apiKeyRef), launchEnv()])
   return { saved, inEnvironment: Boolean(env.GEMINI_API_KEY?.trim()) }
 }
 
-export async function storeAntigravityChatApiKey(apiKey: string): Promise<void> {
+export async function storeAntigravityChatApiKey(
+  apiKey: string,
+  apiKeyRef?: string
+): Promise<void> {
   await assertGoogleAcceptsKey(apiKey.trim())
-  await saveAntigravityChatApiKey(apiKey)
+  await saveAntigravityChatApiKey(apiKey, apiKeyRef)
 }
 
 export { clearAntigravityChatApiKey }

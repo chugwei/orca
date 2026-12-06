@@ -5,6 +5,8 @@
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { isAntigravityHostAccountHome } from './antigravity-host-acp'
 import { isAntigravityAgyOrcaAccountHome } from './antigravity-agy-orca-home'
+import { isAntigravityInstanceAccountHome } from './antigravity-instance-home'
+import { isDefaultAntigravityInstanceId } from '../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import { savedChatAuthOverridesAgyHost, savedChatAuthUsesAgyLogin } from './antigravity-chat-route'
 
 export type AntigravitySavedAccounts = {
@@ -21,10 +23,15 @@ export type AntigravityChatSwitchSources = {
 }
 
 export async function antigravityChatCanSwitchAccount(
-  record: Pick<AgentSessionRecord, 'provider' | 'location' | 'accountHome'>,
+  record: Pick<AgentSessionRecord, 'provider' | 'harnessInstanceId' | 'location' | 'accountHome'>,
   sources: AntigravityChatSwitchSources
 ): Promise<boolean> {
-  if (record.provider !== 'antigravity' || record.location.wslDistro !== null) {
+  if (
+    record.provider !== 'antigravity' ||
+    record.location.wslDistro !== null ||
+    !isDefaultAntigravityInstanceId(record.harnessInstanceId) ||
+    isAntigravityInstanceAccountHome(record.accountHome)
+  ) {
     return false
   }
   const home = record.accountHome
@@ -40,7 +47,7 @@ export async function antigravityChatCanSwitchAccount(
 
 /** The host's own sources, loaded only when a usage-limited Antigravity chat asks. */
 export async function hostAntigravityChatCanSwitchAccount(
-  record: Pick<AgentSessionRecord, 'provider' | 'location' | 'accountHome'>,
+  record: Pick<AgentSessionRecord, 'provider' | 'harnessInstanceId' | 'location' | 'accountHome'>,
   savedChatAuth: unknown
 ): Promise<boolean> {
   if (record.provider !== 'antigravity') {

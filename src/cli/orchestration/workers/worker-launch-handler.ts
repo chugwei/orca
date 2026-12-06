@@ -76,6 +76,9 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
       agent: getOptionalStringFlag(flags, 'agent'),
+      ...(getOptionalStringFlag(flags, 'instance')
+        ? { instance: getOptionalStringFlag(flags, 'instance') }
+        : {}),
       model,
       effort,
       terminal,

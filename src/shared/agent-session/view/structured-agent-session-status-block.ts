@@ -91,6 +91,9 @@ export function structuredAgentSessionStatusBlock(
           harnessSwitch: {
             fromAgent: body.harnessSwitch.fromAgent,
             toAgent: body.harnessSwitch.toAgent,
+            ...(body.harnessSwitch.toHarnessInstanceId
+              ? { toHarnessInstanceId: body.harnessSwitch.toHarnessInstanceId }
+              : {}),
             ...(body.harnessSwitch.toModel ? { toModel: body.harnessSwitch.toModel } : {})
           }
         }

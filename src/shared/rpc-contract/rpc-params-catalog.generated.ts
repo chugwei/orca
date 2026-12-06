@@ -116,6 +116,8 @@ import {
   AntigravityChatSignInCompleteParams,
   AntigravityChatSignInFlowParams,
   AntigravityChatSignInStartParams,
+  AntigravityInstanceApiKeyRefParams,
+  AntigravityInstanceTargetParams,
   AntigravityLoginUnsubscribeParams,
   AntigravityUnheldTerminalsParams
 } from './accounts/antigravity-accounts-params'
@@ -1213,6 +1215,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityChatSignInComplete': AntigravityChatSignInCompleteParams,
   'accounts.antigravityChatSignInStart': AntigravityChatSignInStartParams,
   'accounts.antigravityChatSignInSubscribe': null,
+  'accounts.antigravityInstanceApiKeyClear': AntigravityInstanceApiKeyRefParams,
+  'accounts.antigravityInstanceApiKeyStatus': AntigravityInstanceApiKeyRefParams,
+  'accounts.antigravityInstanceRefresh': AntigravityInstanceTargetParams,
   'accounts.antigravityList': AntigravityAccountTargetParams,
   'accounts.antigravityLoginSubscribe': null,
   'accounts.antigravityLoginUnsubscribe': AntigravityLoginUnsubscribeParams,

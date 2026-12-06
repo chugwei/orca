@@ -104,7 +104,8 @@ export async function startLocalWorker(args: {
         ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }
         : { worktree: existingWorktree }
   })
-  const { agent } = resolvedLaunch
+  const { agent, instance: resolvedInstance } = resolvedLaunch
+  const effectiveParams = resolvedInstance ? { ...params, instance: resolvedInstance } : params
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
@@ -124,7 +125,7 @@ export async function startLocalWorker(args: {
   }
   const preflight = await preflightWorkerLaunchMode({
     ...args,
-    params,
+    params: effectiveParams,
     agent,
     resolvedWorktree,
     creationTarget,
@@ -137,7 +138,7 @@ export async function startLocalWorker(args: {
     await runtime.ensureStructuredAgentSessionHost()
   }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
-    params,
+    params: effectiveParams,
     requestedWorktree,
     createsWorktree,
     mode,
@@ -186,7 +187,7 @@ export async function startLocalWorker(args: {
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,
-      params,
+      params: effectiveParams,
       requestedWorktree,
       creationTarget,
       orchestrationRunId: run.id,
@@ -234,11 +235,9 @@ export async function startLocalWorker(args: {
       creation: placed.terminalCreation
     }
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
-    // Fixed now: the hand-over may run later, from the background wait.
     const placement = placed
     const handle = terminalHandle
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
-    const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     // A hand-over from the background wait gets a fresh delivery budget; one in time keeps the shared one.
     const bindTerminal = (): void => {
       if (retained) {
@@ -296,7 +295,7 @@ export async function startLocalWorker(args: {
       timeoutMs,
       readinessDeadline,
       launchedAt,
-      receipt: awaitingReceipt,
+      receipt: { runId: run.id, taskId: task.id, launch: placement.launch, mode, warning },
       onSetupFailed: () => onStage('setup_wait'),
       handOver,
       bindTerminal,

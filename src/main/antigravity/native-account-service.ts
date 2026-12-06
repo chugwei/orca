@@ -22,6 +22,7 @@ import {
   prepareAntigravityLoginForLaunch,
   type AntigravityLaunchRestore
 } from './native-account-launch-restore'
+import { mergeUpdatedAntigravityAccountCredential } from './native-credential-freshness'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
 
 export type { AntigravityLaunchRestore }
@@ -90,6 +91,30 @@ export class AntigravityAccountService {
       selectedAccountId: vault.selectedAccountId,
       accountIds: vault.accounts.map((account) => account.id)
     }
+  }
+
+  /** Reads one saved Vault account without touching agy's global host login. */
+  async getStoredAccount(accountId: string): Promise<StoredAntigravityAccount | null> {
+    const vault = await this.store.read()
+    return vault.accounts.find((account) => account.id === accountId) ?? null
+  }
+
+  /** Persists a refreshed token back into Vault if it belongs to `accountId` and is fresher. */
+  async updateAccountCredentialsIfNewer(
+    accountId: string,
+    credentialsText: string
+  ): Promise<boolean> {
+    return this.serialize(
+      () =>
+        mergeUpdatedAntigravityAccountCredential({
+          store: this.store,
+          accountId,
+          credentialsText,
+          parseCredential: this.backend.parse,
+          now: this.now()
+        }),
+      false
+    )
   }
 
   /** Runs a prompt-free usage read/cache operation inside this service's non-prompting queue. */
@@ -300,13 +325,10 @@ export class AntigravityAccountService {
     return refreshSavedAntigravityLogin(vault, current, (a) => this.matches(a, current), this.now())
   }
 
-  private state({
-    vault,
-    current
-  }: {
-    vault: AntigravityAccountVault
-    current: AntigravityNativeCredential | null
-  }): AntigravityAccountState {
+  private state(
+    snapshot: Awaited<ReturnType<AntigravityAccountService['reconcile']>>
+  ): AntigravityAccountState {
+    const { vault, current } = snapshot
     const login = current ? this.logins.view(vault, current) : null
     return antigravityAccountState(vault, login, Boolean(this.launchRestore), this.now())
   }

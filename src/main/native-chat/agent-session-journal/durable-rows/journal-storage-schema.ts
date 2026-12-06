@@ -159,6 +159,7 @@ const block = lazyZodSchema(() =>
         .object({
           fromAgent: z.string(),
           toAgent: z.string(),
+          toHarnessInstanceId: z.string().optional(),
           toModel: z.string().optional()
         })
         .optional()
