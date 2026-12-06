@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { AntigravityChatAuthConfig } from './antigravity-chat-auth-config'
 

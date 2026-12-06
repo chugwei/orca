@@ -421,7 +421,7 @@ describe('bot orchestration runtime integration', () => {
       })
     }
     const cuts = new Map([
-      ['sess-worker-1', { agent: 'antigravity', at: Date.now() + 60_000, auto: false }]
+      ['sess-worker-1', { agent: 'antigravity', at: 1_700_000_060_000, auto: false }]
     ])
 
     // First pass: runtime 429 triggers fallback to backup instance -> item stays working (no wait).

@@ -1,6 +1,6 @@
 import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
-import { probeConnectedDirectForeground, type ConnectOptions } from './direct-rpc-connect'
-import type { RpcClient } from './rpc-client-contract'
+import { probeConnectedDirectForeground } from './direct-rpc-foreground-probe'
+import type { ConnectOptions, RpcClient } from './rpc-client-contract'
 import type { SendRequestOptions } from './unvalidated-rpc-request-port'
 import { DirectConnectionLog } from '../../diagnostics/connection/direct-connection-log'
 import { AUTH_REJECTED, RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'

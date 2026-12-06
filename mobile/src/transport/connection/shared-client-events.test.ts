@@ -35,11 +35,7 @@ describe('MR-2 shared client event cursor resume and fallback', () => {
 
     const queryClient = new QueryClient()
     const watchedKey = hostQueryKey('h1', 'worktree.ps', { exec: 'local' }, {})
-    queryClient.setQueryData(
-      watchedKey,
-      { snapshotId: null, worktrees: [] },
-      { updatedAt: Date.now() }
-    )
+    queryClient.setQueryData(watchedKey, { snapshotId: null, worktrees: [] }, { updatedAt: 1_000 })
     // Attach signal meta via observer options.
     queryClient
       .getQueryCache()

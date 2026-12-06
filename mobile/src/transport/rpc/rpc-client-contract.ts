@@ -1,9 +1,19 @@
 import type { RpcStreamSubscribeOptions } from './rpc-client-stream-request'
+import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import type { MobileConnectionPath } from '../connection/stable-logical-rpc-client'
 import type { ConnectionState, ForegroundNudgeReason } from '../connection/connection-state'
 import type { RpcResponse } from './rpc-wire-types'
 import type { UnvalidatedRpcRequestPort } from './unvalidated-rpc-request-port'
+
+export type ConnectOptions = {
+  onStateChange?: (state: ConnectionState) => void
+  onLog?: ConnectionLogSink
+  /** The paired host, so the capabilities its loaded page declares are advertised too. */
+  hostId?: string
+  /** True when this host already connected in the current app session (survives manual Retry). */
+  previouslyConnected?: boolean
+}
 
 type StreamingListener = (result: unknown) => void
 
