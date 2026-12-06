@@ -4,6 +4,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
 import { BotAgentSettings, BotPermissionSettings } from '../../settings/bots/BotGeneralSettings'
+import { BotOrchestrationSection } from '../../settings/bots/BotOrchestrationSection'
 import type { BotHome } from '../../settings/bots/bot-home-files'
 import { openBotHomeFileTab } from '../../settings/bots/bot-home-file-open'
 import { BotLookAroundSection } from '../../settings/bots/BotLookAroundSection'
@@ -52,6 +53,8 @@ export function BotSettingsSubpage({
   switch (place.page) {
     case 'agent':
       return <BotAgentSettings bot={bot} update={update} />
+    case 'orchestration':
+      return <BotOrchestrationSection bot={bot} update={update} />
     case 'permissions':
       return <BotPermissionSettings bot={bot} update={update} />
     case 'computer':

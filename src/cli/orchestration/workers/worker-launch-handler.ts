@@ -75,6 +75,9 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
+      ...(getOptionalStringFlag(flags, 'stage')
+        ? { stage: getOptionalStringFlag(flags, 'stage') }
+        : {}),
       agent: getOptionalStringFlag(flags, 'agent'),
       ...(getOptionalStringFlag(flags, 'instance')
         ? { instance: getOptionalStringFlag(flags, 'instance') }

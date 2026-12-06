@@ -3765,6 +3765,20 @@
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
         "undo": "Undo"
       },
+      "orchestration": {
+        "presetStageCoder": "Coder",
+        "presetStageCoderDesc": "Implements changes and runs targeted checks in an isolated worktree.",
+        "presetStageCoordinator": "Coordinator",
+        "presetStageCoordinatorDesc": "Handles requests, breaks down work, and reviews worker updates.",
+        "presetStagePlanner": "Planner",
+        "presetStagePlannerDesc": "Triages asks, scopes requirements, and delegates stages.",
+        "presetStagePoolCoderDesc": "Executes code tasks with automatic 429 failover across Antigravity instances.",
+        "presetStagePoolCoordinatorDesc": "Coordinates tasks and routes code execution across the Antigravity pool.",
+        "presetStageReviewer": "Reviewer",
+        "presetStageReviewerDesc": "Reviews diffs, verifies edge cases, and reports concrete findings.",
+        "presetStageWorker": "Worker",
+        "presetStageWorkerDesc": "Default worker for repository investigation and code changes."
+      },
       "skills": {
         "count_one": "{{count}} skill",
         "count_other": "{{count}} skills"

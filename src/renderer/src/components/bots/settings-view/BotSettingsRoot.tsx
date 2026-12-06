@@ -15,6 +15,7 @@ import {
   Smile,
   Trash2,
   Users,
+  Workflow,
   Wrench
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -47,6 +48,7 @@ import {
   countValue,
   lookAroundValue,
   memoryValue,
+  orchestrationValue,
   tidyUpValue,
   whoCanAskValue
 } from '../bot-settings-row-states'
@@ -353,6 +355,13 @@ export function BotSettingsRoot({
           value={botAgentLabel(bot.agent)}
           page="agent"
           onOpen={() => open('agent')}
+        />
+        <SettingsInsetRow
+          icon={<Workflow />}
+          title={t('bots.settingsView.orchestration', 'Orchestration')}
+          value={orchestrationValue(bot.orchestration)}
+          page="orchestration"
+          onOpen={() => open('orchestration')}
         />
         <SettingsInsetRow
           icon={<Shield />}

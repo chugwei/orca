@@ -24,6 +24,7 @@ import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/bot-made-f
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
 import { BotLookAroundSchema } from '../bots/bot-look-around'
 import { BotLaunchSchema } from '../bots/bot-launch'
+import { BotOrchestrationSchema } from '../bots/bot-orchestration'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
 import { OptionalBoolean, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
@@ -52,6 +53,8 @@ export const BotCreate = lazyZodSchema(() =>
     harnessInstanceId: AntigravityInstanceIdSchema.optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
     launch: BotLaunchSchema.optional(),
+    /** Optional multi-stage routing and fallback plan. */
+    orchestration: BotOrchestrationSchema.optional(),
     /** Absent, its chats follow the native chat permission default. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** Absent, the bot gets a random mascot. */
@@ -160,6 +163,8 @@ export const BotUpdate = lazyZodSchema(() =>
         harnessInstanceId: AntigravityInstanceIdSchema.nullable().optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
+        /** null clears visual orchestration back to the bot's single-agent default. */
+        orchestration: BotOrchestrationSchema.nullable().optional(),
         notifications: BotNotificationsSchema.optional(),
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */

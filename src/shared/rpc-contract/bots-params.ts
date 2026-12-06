@@ -187,6 +187,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    orchestration,
     harnessInstanceId,
     removeMember,
     removeMembers,
@@ -265,6 +266,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.harnessInstanceId
   } else if (harnessInstanceId !== undefined) {
     next.harnessInstanceId = harnessInstanceId
+  }
+  if (orchestration === null) {
+    delete next.orchestration
+  } else if (orchestration !== undefined) {
+    next.orchestration = orchestration
   }
   return next
 }

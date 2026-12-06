@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
+import { summarizeBotOrchestrationForBotJson } from '../../shared/bots/bot-orchestration'
 import { starterSoul } from '../../shared/bot-soul'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
@@ -182,7 +183,10 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
           // the two is still at least every revision a write acknowledged.
           ...(bot.avatarRevision ? { avatarRevision: bot.avatarRevision } : {}),
           members: bot.members,
-          ...(bot.skillProjects?.length ? { skillProjects: bot.skillProjects } : {})
+          ...(bot.skillProjects?.length ? { skillProjects: bot.skillProjects } : {}),
+          ...(bot.orchestration
+            ? { orchestration: summarizeBotOrchestrationForBotJson(bot.orchestration) }
+            : {})
         },
         null,
         2

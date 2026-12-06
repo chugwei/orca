@@ -37,7 +37,7 @@ import {
   botRunAdmission,
   type BotRunFields
 } from './bot-run-message-body'
-import { resolveBotSessionStartOptions } from './bot-start-options'
+import { resolveBotCoordinatorTarget, resolveBotSessionStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
 
@@ -109,9 +109,10 @@ export function botChatSessions(deps: BotChatDependencies) {
   /** The current Chat, or a new one when it is gone or runs another agent/instance than the bot's. */
   const open = (host: BotChatHost, bot: Bot): Promise<string> | string => {
     const record = bot.chatSessionId ? host.deps.store.getConversation(bot.chatSessionId) : null
-    return record?.provider === bot.agent &&
+    const coordinator = resolveBotCoordinatorTarget(bot)
+    return record?.provider === coordinator.agent &&
       toOptionalAntigravityInstanceId(record.harnessInstanceId) ===
-        toOptionalAntigravityInstanceId(bot.harnessInstanceId)
+        toOptionalAntigravityInstanceId(coordinator.harnessInstanceId)
       ? record.sessionId
       : replace(host, bot)
   }
@@ -275,6 +276,7 @@ export async function startBotSession(
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }
+  const coordinator = resolveBotCoordinatorTarget(bot)
   const options = resolveBotSessionStartOptions(
     () => runtime.requireStore().getSettings(),
     bot,
@@ -295,9 +297,9 @@ export async function startBotSession(
       payloadFingerprint: ''
     },
     worktree: botWorkspaceSelector(bot),
-    agent: bot.agent,
-    ...(bot.agent === 'antigravity' && bot.harnessInstanceId
-      ? { harnessInstanceId: bot.harnessInstanceId }
+    agent: coordinator.agent,
+    ...(coordinator.agent === 'antigravity' && coordinator.harnessInstanceId
+      ? { harnessInstanceId: coordinator.harnessInstanceId }
       : {}),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
@@ -322,7 +324,7 @@ export async function startBotSession(
   // An at-rest chat whose tab was unconfirmed still exists, and showing it publishes the tab again;
   // a first message would stay undelivered, so that start fails.
   if (!created.ok && (input.message || !(await host()).deps.store.getConversation(sessionId))) {
-    throw new BotSessionRefusedError(bot.agent, created.refusal)
+    throw new BotSessionRefusedError(coordinator.agent, created.refusal)
   }
   return sessionId
 }

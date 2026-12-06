@@ -1,6 +1,16 @@
 // The model and options a bot's new conversation starts on.
-import type { Bot } from '../../shared/bot-types'
-import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
+import type { Bot, BotAgent } from '../../shared/bot-types'
+import {
+  botLaunchFromChoices,
+  botLaunchSeedOptions,
+  type BotLaunch
+} from '../../shared/bots/bot-launch'
+import {
+  findCoordinatorOrchestrationStage,
+  normalizeOrchestrationTarget,
+  type OrchestrationStage
+} from '../../shared/bots/bot-orchestration'
+import { toOptionalAntigravityInstanceId } from '../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import { explicitStructuredLaunchSeedOptions } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
@@ -18,33 +28,78 @@ import {
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
+export type ResolvedBotCoordinatorTarget = {
+  agent: BotAgent
+  harnessInstanceId?: string
+  accountId?: string
+  launch?: BotLaunch
+  stage: OrchestrationStage | null
+}
+
+/** Resolves the coordinator target from enabled orchestration when present, else the bot's own defaults. */
+export function resolveBotCoordinatorTarget(
+  bot: Pick<Bot, 'agent' | 'launch'> & Partial<Pick<Bot, 'harnessInstanceId' | 'orchestration'>>
+): ResolvedBotCoordinatorTarget {
+  const stage = findCoordinatorOrchestrationStage(bot.orchestration)
+  if (!stage) {
+    const harnessInstanceId =
+      bot.agent === 'antigravity'
+        ? toOptionalAntigravityInstanceId(bot.harnessInstanceId)
+        : undefined
+    return {
+      agent: bot.agent,
+      ...(harnessInstanceId ? { harnessInstanceId } : {}),
+      ...(bot.launch ? { launch: bot.launch } : {}),
+      stage: null
+    }
+  }
+  const primary = normalizeOrchestrationTarget(stage.primary)
+  const launch = botLaunchFromChoices({
+    ...(primary.model ? { model: primary.model } : {}),
+    ...(primary.effort ? { options: { effort: primary.effort } } : {})
+  })
+  return {
+    agent: primary.agent,
+    ...(primary.agent === 'antigravity' && primary.harnessInstanceId
+      ? { harnessInstanceId: primary.harnessInstanceId }
+      : {}),
+    ...(primary.accountId ? { accountId: primary.accountId } : {}),
+    ...(launch ? { launch } : {}),
+    stage
+  }
+}
+
 export function botStartOptions(
   settings: () => LaunchSettings,
-  bot: Pick<Bot, 'agent' | 'launch'>,
+  bot: Pick<Bot, 'agent' | 'launch'> & Partial<Pick<Bot, 'harnessInstanceId' | 'orchestration'>>,
   background: boolean
 ): Record<string, string> {
-  const own = botLaunchSeedOptions(bot.launch)
+  const resolved = resolveBotCoordinatorTarget(bot)
+  const own = botLaunchSeedOptions(resolved.launch)
   if (!background || own?.model) {
     return own ?? {}
   }
   return {
-    ...explicitStructuredLaunchSeedOptions(settings(), bot.agent),
+    ...explicitStructuredLaunchSeedOptions(settings(), resolved.agent),
     ...own
   }
 }
 
 export function resolveBotSessionStartOptions(
   settings: () => LaunchSettings,
-  bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>,
+  bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'> &
+    Partial<Pick<Bot, 'harnessInstanceId' | 'orchestration'>>,
   background: boolean
 ): Record<string, string> {
-  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
+  const resolved = resolveBotCoordinatorTarget(bot)
+  const permissionMode =
+    bot.permissionMode && newChatPermissionMode(resolved.agent, bot.permissionMode)
   const saved = botStartOptions(settings, bot, background)
-  const launch = supportedStructuredSeedOptions(bot.agent, saved)
+  const launch = supportedStructuredSeedOptions(resolved.agent, saved)
   const dropped = Object.keys(saved).filter((key) => !(key in launch))
   if (dropped.length) {
     console.warn(
-      `[bots] ${bot.agent} no longer offers ${dropped.join(', ')}; starting without them`
+      `[bots] ${resolved.agent} no longer offers ${dropped.join(', ')}; starting without them`
     )
   }
   return {

@@ -5,19 +5,15 @@ import { botMemoryChange, isEmptyBotMemoryChange } from '../../shared/bot-memory
 import {
   type BotMemoryTopics,
   botMemoryTopicsKey,
-  botMemoryTopicsUpdateText,
-  botMemoryUpdateText,
   botMemoryKnown,
-  botSoulUpdateText,
   botTurnFingerprint as fingerprint,
   readBotMemoryTopics
 } from './bot-turn-memory-update'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
+import type { BotTurnNoteRead } from './bot-active-work'
 import {
   type BotTurnLinkedSkills,
   linkedProjectsKey,
-  linkedSkillsUpdate as skillsUpdate,
   NO_BOT_TURN_LINKED_SKILLS,
   relinkedSkills
 } from './bot-turn-linked-skills'
@@ -33,8 +29,9 @@ import {
   turnOpenedAt,
   turnRows
 } from './bot-turn-rows'
-import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
+import type { BotOrchestration } from '../../shared/bot-types'
 import { readBotHomeFiles } from './bot-preamble'
+import { buildBotTurnContextPlan, buildBotTurnLaunchPlan } from './bot-turn-orchestration-update'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
 import { readdGuard } from './bot-memory-readd-guard'
@@ -73,7 +70,9 @@ export function createBotTurnContext(
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   /** Current metadata, so a rename also reaches an already-running chat. */
-  currentBotName: (botId: string) => string | null = () => null
+  currentBotName: (botId: string) => string | null = () => null,
+  /** Current orchestration config, so edits reach already-running chats on their next turn. */
+  currentBotOrchestration?: (botId: string) => BotOrchestration | undefined
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -98,7 +97,7 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules) => {
+    launched: (sessionId, botId, folder, files, delivered, orcaRules, orchestration) => {
       record.started(botId, files.memory)
       given.set(
         sessionId,
@@ -110,6 +109,7 @@ export function createBotTurnContext(
           memoryRecord: record.version(botId),
           skillProjects: linkedProjectsKey(linkedSkills.launchScanned(sessionId)),
           orcaRules,
+          orchestration,
           prior: given.get(sessionId)
         })
       )
@@ -146,13 +146,13 @@ export function createBotTurnContext(
         topicsAtStart: botMemoryTopicsKey(topics),
         ...(entry.topics ? {} : { topics })
       })
-      const rules = firstRun.rules(stored.botId, sessionId)
-      const skillsNow = skillsUpdate(entry)
-      const text = [rules, skillsNow?.text, unanswered?.text].filter(Boolean)
-      const taken = withNoteGiven(unanswered, () =>
-        skillsNow ? update(sessionId, { skills: skillsNow.skills }) : undefined
-      )
-      const plan = text.length === 0 ? null : { text: text.join('\n\n'), given: taken }
+      const plan = buildBotTurnLaunchPlan({
+        entry,
+        rules: firstRun.rules(stored.botId, sessionId),
+        unanswered,
+        currentBotOrchestration,
+        applyUpdate: (fields) => update(sessionId, fields)
+      })
       return withOrcaRules(sessionId, entry, held, plan)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
@@ -178,42 +178,21 @@ export function createBotTurnContext(
         topicsAtStart: botMemoryTopicsKey(topics),
         ...(entry.topics ? {} : { topics })
       })
-      const skillsNow = skillsUpdate(entry)
-      const rules = firstRun.rules(entry.botId, sessionId)
-      const memoryNow =
-        memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
-      const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
-      const others = recent && recent.key !== entry.recentChats ? recent.text : null
-      const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul) : null
-      // The row names only a file that differs from what the chat last had, not a resume's resend.
-      const hadSoul = entry.soul ?? entry.lastHad.soul
-      const hadMemory = entry.memory ?? entry.lastHad.memory
-      const changed: BotContextChange[] = [
-        ...(soul !== hadSoul ? ['soul' as const] : []),
-        ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
-      ]
-      const workNotes = [work, unanswered?.text].filter(Boolean)
-      const updates = [soulNow, memoryNow, topicsNow, skillsNow?.text, others].filter(Boolean)
-      if (updates.length === 0 && !rules && workNotes.length === 0) {
-        return withOrcaRules(sessionId, entry, held, null)
-      }
-      return withOrcaRules(sessionId, entry, held, {
-        text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
-        ...(changed.length > 0
-          ? { note: botContextNoteBody({ botId: entry.botId, changed }) }
-          : {}),
-        given: withNoteGiven(unanswered, () =>
-          update(sessionId, {
-            soul,
-            memory,
-            memoryText: botMemoryKnown(entry.memoryText, files.memory),
-            memoryRecord,
-            topics,
-            ...(recent ? { recentChats: recent.key } : {}),
-            ...(skillsNow ? { skills: skillsNow.skills } : {})
-          })
-        )
+      const turnPlan = buildBotTurnContextPlan({
+        entry,
+        files,
+        soul,
+        memory,
+        memoryRecord,
+        topics,
+        recent,
+        work,
+        unanswered,
+        rules: firstRun.rules(entry.botId, sessionId),
+        currentBotOrchestration,
+        applyUpdate: (fields) => update(sessionId, fields)
       })
+      return withOrcaRules(sessionId, entry, held, turnPlan)
     },
     handedOver: (sessionId) =>
       update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),

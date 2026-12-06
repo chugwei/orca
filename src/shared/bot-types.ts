@@ -10,6 +10,15 @@ import {
 } from './bots/bot-record-schemas'
 
 export {
+  BotOrchestrationSchema,
+  type BotOrchestration,
+  type OrchestrationStage,
+  type OrchestrationTarget,
+  type OrchestrationFallbackRule,
+  type OrchestrationFallbackTrigger
+} from './bots/bot-orchestration'
+
+export {
   BOT_HELD_BACK_AGENTS,
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,

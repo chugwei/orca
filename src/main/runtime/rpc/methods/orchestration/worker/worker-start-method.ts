@@ -32,6 +32,8 @@ import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
+import { dispatchWorkerStartWithStage } from './start/worker-orchestration-stage-launch'
+import type { OrchestrationTarget } from '../../../../../../shared/bots/bot-orchestration'
 
 type WorkerStartContext = Pick<
   RpcContext,
@@ -66,16 +68,26 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
 export async function startWorker(
   startParams: z.infer<typeof WorkerStartParams>,
   ctx: WorkerStartContext,
+  startFollowUp?: WorkerFollowUp,
+  internalFallbackTarget?: OrchestrationTarget
+): Promise<unknown> {
+  return dispatchWorkerStartWithStage({
+    runtime: ctx.runtime,
+    callerSession: ctx.orchestrationCaller,
+    startParams,
+    hasFollowUp: Boolean(startFollowUp),
+    internalFallbackTarget,
+    execute: (params) => executeSingleWorkerStart(params, ctx, startFollowUp),
+    retryFallback: (params, target) => startWorker(params, ctx, undefined, target)
+  })
+}
+
+async function executeSingleWorkerStart(
+  startParams: z.infer<typeof WorkerStartParams>,
+  ctx: WorkerStartContext,
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
-  if (startParams.origin !== undefined && startParams.on) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      "--item can't be combined with --on: worker-start --item starts workers on this computer, where the item is. No effects were applied.",
-      { effectsApplied: false }
-    )
-  }
   // A permission switch during preflight must not change the choice this start inherits.
   const parentPermission =
     startParams.on || startParams.terminal

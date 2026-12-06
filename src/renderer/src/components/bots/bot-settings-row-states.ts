@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { BotTools } from '../../../../shared/bot-tools'
 import type { BotLookAround, LookAroundEvery } from '../../../../shared/bots/bot-look-around'
+import type { BotOrchestration } from '../../../../shared/bots/bot-orchestration'
 import {
   botLookAroundLine,
   botTidyUpLine,
@@ -44,6 +45,15 @@ export function tidyUpLine(setting: BotTidyUp, lastTidiedAt: number | undefined)
             'Once a week after 3 AM, or once this computer is awake'
           )
   })
+}
+
+/** "Off" or "3 stages". */
+export function orchestrationValue(orchestration: BotOrchestration | undefined): string {
+  if (!orchestration?.enabled) {
+    return translate('bots.settingsView.orchestrationOff', 'Off')
+  }
+  const active = orchestration.stages.filter((stage) => stage.enabled).length
+  return translate('bots.settingsView.orchestrationActive', '{{count}} stages', { count: active })
 }
 
 /** "7 files": MEMORY.md and its topic files; null before the folder is read. */
