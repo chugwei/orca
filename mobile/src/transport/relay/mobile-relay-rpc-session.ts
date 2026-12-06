@@ -57,6 +57,7 @@ export function connectMobileRelayRpcSession(args: {
   let resumeExpiresAt: number | null = null
   let resumeConfirmation: DeviceResumeConfirmed | null = null
   let confirmStarted = false
+  let earlyStatusPromise: Promise<RpcResponse> | null = null
   let resolveResumeConfirmed: ((confirmation: DeviceResumeConfirmed | null) => void) | null = null
   const resumeConfirmedPromise = new Promise<DeviceResumeConfirmed | null>((resolve) => {
     resolveResumeConfirmed = resolve
@@ -147,14 +148,8 @@ export function connectMobileRelayRpcSession(args: {
     getReconnectAttempt: () => 0,
     getLastConnectedAt: () => lastConnectedAt,
     getLastInboundAt: () => livenessWatchdog.getLastInboundAt() || null,
-    onInbound: (listener) => (
-      inboundListeners.add(listener),
-      () => inboundListeners.delete(listener)
-    ),
-    onStateChange: (listener) => (
-      stateListeners.add(listener),
-      () => stateListeners.delete(listener)
-    ),
+    onInbound: (fn) => (inboundListeners.add(fn), () => inboundListeners.delete(fn)),
+    onStateChange: (fn) => (stateListeners.add(fn), () => stateListeners.delete(fn)),
     notifyForeground: (reason = 'focus') => {
       if (state !== 'connected') {
         return
@@ -183,6 +178,7 @@ export function connectMobileRelayRpcSession(args: {
     getResumeConfirmation: () => resumeConfirmation,
     whenResumeConfirmed: () => resumeConfirmedPromise,
     getFailure: () => failure,
+    getInitialStatusReply: () => (closed ? null : earlyStatusPromise),
     probeLivenessNow: () => state === 'connected' && livenessWatchdog.probeCurrentDecisively()
   }
   const connectWaiters = new MobileRelayConnectWaiters(client)
@@ -203,14 +199,18 @@ export function connectMobileRelayRpcSession(args: {
       return
     }
     confirmStarted = true
+    const confirmPromise = confirmMobileRelayResume({
+      relayHostId: args.relay.relayHostId,
+      resumeConfirmReqId: args.resumeConfirmReqId,
+      hostId: args.hostId,
+      isClosed: () => closed,
+      sendEarlyRpc: (method, params) => sendRpc(method, params, requestTimeoutMs, true)
+    })
+    // Pipeline initial status.get (counter 3) behind capabilities (1) and pairing.getEndpoints (2) in the same RTT.
+    earlyStatusPromise = sendRpc('status.get', undefined, requestTimeoutMs, true)
+    earlyStatusPromise.catch(() => {})
     try {
-      const confirmed = await confirmMobileRelayResume({
-        relayHostId: args.relay.relayHostId,
-        resumeConfirmReqId: args.resumeConfirmReqId,
-        hostId: args.hostId,
-        isClosed: () => closed,
-        sendEarlyRpc: (method, params) => sendRpc(method, params, requestTimeoutMs, true)
-      })
+      const confirmed = await confirmPromise
       if (!confirmed || closed) {
         return
       }

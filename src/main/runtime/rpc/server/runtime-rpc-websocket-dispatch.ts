@@ -12,6 +12,7 @@ import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
 import {
+  applyStagedCapabilitiesUpdate,
   effectiveStagedReplyCapabilities,
   RuntimeRpcStagedReplies
 } from './runtime-rpc-staged-replies'
@@ -185,10 +186,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
     )
 
+    const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
     // Relay bypasses local dispatcher checks; admit only mobile-allowlisted methods.
     if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
-      // Forward desktop-negotiated capabilities to phone server sockets.
+      // Forward desktop-negotiated capabilities to phone server sockets and update synchronously for pipelined status.get.
       if (authenticatedSocket && request.method === 'runtime.clientCapabilities.update') {
+        applyStagedCapabilitiesUpdate(authenticatedSocket, request.params, relayed)
         this.mobileDesktopRelay?.forwardClientCapabilities(
           authenticatedSocket.connectionId,
           rawMessage
@@ -225,7 +228,6 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
 
     const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
 
-    const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
     const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
 
     // Older pairings lack scope metadata; stamp authenticated scope on status.get.

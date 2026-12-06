@@ -2,6 +2,7 @@ import type { RpcStreamSubscribeOptions } from './rpc-client-stream-request'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import type { MobileConnectionPath } from '../connection/stable-logical-rpc-client'
 import type { ConnectionState, ForegroundNudgeReason } from '../connection/connection-state'
+import type { RpcResponse } from './rpc-wire-types'
 import type { UnvalidatedRpcRequestPort } from './unvalidated-rpc-request-port'
 
 type StreamingListener = (result: unknown) => void
@@ -33,6 +34,8 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   onConnectionPathChange?: (listener: () => void) => () => void
   // A page's client: the status its shell's gate already proved, so the page need not ask again.
   getShellHostStatus?: () => unknown
+  /** Pre-fetched status.get from the auth/resume pipeline so connected readers avoid a second RTT. */
+  getInitialStatusReply?: () => Promise<RpcResponse> | null
   /** False when this transport would refuse an `envelope`; absent means it carries one. */
   carriesRpcEnvelope?: () => boolean
   onStateChange: (listener: (state: ConnectionState) => void) => () => void

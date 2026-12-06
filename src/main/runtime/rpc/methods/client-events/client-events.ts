@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   getRegisteredSshState,
   listRegisteredSshTargets
@@ -25,6 +26,115 @@ import {
   LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import type { RpcContext } from '../../core'
+import type {
+  ClientEventsReplayStatus,
+  RuntimeClientEvent
+} from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
+
+const MAX_CLIENT_EVENT_REPLAY_BUFFER = 256
+
+type SequencedClientEvent = { seq: number; event: RuntimeClientEvent }
+
+class ClientEventJournal {
+  readonly epoch = randomUUID()
+  private seq = 0
+  private readonly buffer: SequencedClientEvent[] = []
+  private readonly listeners = new Set<(entry: SequencedClientEvent) => void>()
+
+  constructor(
+    onClientEvent: (
+      listener: (event: RuntimeClientEvent) => void,
+      options?: { consumesTerminalSideEffects?: boolean }
+    ) => () => void
+  ) {
+    // Keep a passive listener so brief disconnects still capture events for incremental cursor replay.
+    onClientEvent(
+      (event) => {
+        if (event.type === 'terminalSideEffects') {
+          return
+        }
+        const entry: SequencedClientEvent = { seq: ++this.seq, event }
+        this.buffer.push(entry)
+        if (this.buffer.length > MAX_CLIENT_EVENT_REPLAY_BUFFER) {
+          this.buffer.shift()
+        }
+        for (const listener of this.listeners) {
+          listener(entry)
+        }
+      },
+      { consumesTerminalSideEffects: false }
+    )
+  }
+
+  subscribe(
+    onLiveEvent: (entry: SequencedClientEvent) => void,
+    requestedEpoch?: string,
+    afterSeq?: number
+  ): {
+    epoch: string
+    seq: number
+    replayStatus: ClientEventsReplayStatus
+    missed: SequencedClientEvent[]
+    unsubscribe: () => void
+  } {
+    const oldestSeq = this.buffer.length > 0 ? this.buffer[0]!.seq : this.seq + 1
+    const canResume =
+      typeof requestedEpoch === 'string' &&
+      requestedEpoch === this.epoch &&
+      typeof afterSeq === 'number' &&
+      afterSeq <= this.seq &&
+      afterSeq >= oldestSeq - 1
+    const snapshotSeq = this.seq
+    const missed = canResume ? this.buffer.filter((entry) => entry.seq > afterSeq) : []
+    const replayStatus: ClientEventsReplayStatus = canResume
+      ? 'resumed'
+      : afterSeq !== undefined
+        ? 'reset'
+        : 'fresh'
+    const gatedListener = (entry: SequencedClientEvent): void => {
+      if (entry.seq > snapshotSeq) {
+        onLiveEvent(entry)
+      }
+    }
+    this.listeners.add(gatedListener)
+    return {
+      epoch: this.epoch,
+      seq: snapshotSeq,
+      replayStatus,
+      missed,
+      unsubscribe: () => {
+        this.listeners.delete(gatedListener)
+      }
+    }
+  }
+}
+
+const clientEventJournals = new WeakMap<object, ClientEventJournal>()
+
+function journalForRuntime(runtime: RpcContext['runtime']): ClientEventJournal {
+  let journal = clientEventJournals.get(runtime)
+  if (!journal) {
+    journal = new ClientEventJournal((listener, options) =>
+      runtime.onClientEvent(listener, options)
+    )
+    clientEventJournals.set(runtime, journal)
+  }
+  return journal
+}
+
+function shouldEmitClientEvent(
+  event: RuntimeClientEvent,
+  clientKind: RpcContext['clientKind']
+): boolean {
+  // Only a desktop keeps an agent CLI update list; a phone would search its query cache for nothing.
+  // Phones keep no desktop sidebar lineage either, so a Dispatch write is noise there.
+  return !(
+    clientKind === 'mobile' &&
+    (event.type === 'agentCliUpdateFinished' ||
+      event.type === 'agentOrchestrationChanged' ||
+      event.type === 'activityMarksChanged')
+  )
+}
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
   return ctx.clientKind === 'runtime' &&
@@ -45,23 +155,28 @@ export const CLIENT_EVENT_METHODS = [
     handler: async (params, ctx, emit) => {
       const { runtime, connectionId, clientKind, pairedDeviceId, clientCapabilities } = ctx
       await new Promise<void>((resolve) => {
-        // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
-        const unsubscribe = runtime.onClientEvent(
-          (event) => {
-            // Only a desktop keeps an agent CLI update list; a phone would search its query cache for nothing.
-            // Phones keep no desktop sidebar lineage either, so a Dispatch write is noise there.
-            if (
-              (event.type === 'agentCliUpdateFinished' ||
-                event.type === 'agentOrchestrationChanged' ||
-                event.type === 'activityMarksChanged') &&
-              clientKind === 'mobile'
-            ) {
-              return
+        const journal = journalForRuntime(runtime)
+        const subscription = journal.subscribe(
+          (entry) => {
+            if (shouldEmitClientEvent(entry.event, clientKind)) {
+              emit({ ...entry.event, seq: entry.seq })
             }
-            emit(event)
           },
-          { consumesTerminalSideEffects: clientKind !== 'mobile' }
+          params.epoch,
+          params.afterSeq
         )
+        // Mobile discards terminalSideEffects; keep per-subscriber consumer accounting exact for desktops.
+        const unsubscribeTerminalSideEffects =
+          clientKind !== 'mobile'
+            ? runtime.onClientEvent(
+                (event) => {
+                  if (event.type === 'terminalSideEffects') {
+                    emit(event)
+                  }
+                },
+                { consumesTerminalSideEffects: true }
+              )
+            : undefined
         const unregisterHostVolunteer =
           params.browserHostRequests === true &&
           clientKind === 'runtime' &&
@@ -99,7 +214,8 @@ export const CLIENT_EVENT_METHODS = [
         runtime.registerSubscriptionCleanup(
           subscriptionId,
           () => {
-            unsubscribe()
+            subscription.unsubscribe()
+            unsubscribeTerminalSideEffects?.()
             unregisterHostVolunteer?.()
             unregisterCardRenderer?.()
             unsubscribeTelemetry?.()
@@ -110,6 +226,11 @@ export const CLIENT_EVENT_METHODS = [
           connectionId
         )
 
+        for (const entry of subscription.missed) {
+          if (shouldEmitClientEvent(entry.event, clientKind)) {
+            emit({ ...entry.event, seq: entry.seq })
+          }
+        }
         // Listen before snapshotting to close the subscribe race and replay sleep state missed during disconnect.
         for (const event of runtime.getTerminalSleepClientEventSnapshot?.() ?? []) {
           emit(event)
@@ -127,6 +248,9 @@ export const CLIENT_EVENT_METHODS = [
         emit({
           type: 'ready',
           subscriptionId,
+          epoch: subscription.epoch,
+          seq: subscription.seq,
+          replayStatus: subscription.replayStatus,
           snapshot: {
             sshStates,
             nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps,

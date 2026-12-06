@@ -216,6 +216,7 @@ export type MobileWebShellSession = {
   readonly pageBackClaimed: boolean
   readonly gates: MobileWebShellGates | null
   readonly cached: CachedGeneration | null
+  readonly cacheReadSettled?: boolean
   // Clear on flow entry so the notice cannot outlive the fallback it explains.
   readonly updateNotice: MobileWebShellUpdateNotice | null
   readonly requestedBuildId: string | null

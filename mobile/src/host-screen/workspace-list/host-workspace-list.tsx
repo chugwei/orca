@@ -221,7 +221,12 @@ export function HostWorkspaceList({
               item={item}
               view={view}
               isReadOnly={isReadOnly}
-              status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
+              status={
+                hasWorktreeAgentState(item)
+                  ? getWorktreeDotStatus(item)
+                  : (item.lastKnownStatus ?? null)
+              }
+              statusStale={!hasWorktreeAgentState(item) && item.lastKnownStatus !== undefined}
               repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
               repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
               hideRepo={groupBy === 'repo' && !view.showProjectName}

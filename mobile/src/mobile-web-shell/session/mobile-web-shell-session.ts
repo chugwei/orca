@@ -20,13 +20,15 @@ import {
 import {
   awaitsGates,
   cachedGenerationWall,
+  canReopenOfflineCache,
   CHECKING,
   OFFLINE,
   gateKey,
   gateState,
   gateVerdict,
   ROUTE_UNAVAILABLE,
-  shellRunsGeneration
+  shellRunsGeneration,
+  shouldKeepInFlightCacheRead
 } from '../host-gates/mobile-web-shell-gates'
 import { pageRouteRefusalVerdict, routeViewOf, sameRouteView } from '../routing/page-route-policy'
 import { pageDocumentStatePatch } from '../page-document/page-document-state'
@@ -70,6 +72,7 @@ export function createMobileWebShellSession(
     pageBackClaimed: false,
     gates: null,
     cached: null,
+    cacheReadSettled: false,
     updateNotice: null,
     requestedBuildId: null,
     requestedCompat: null,
@@ -94,6 +97,7 @@ function startFlow(
     requestedBuildId: null,
     requestedCompat: null,
     verdicted: false,
+    cacheReadSettled: false,
     ...patch,
     gates,
     flow: session.flow + 1
@@ -117,7 +121,7 @@ function onCacheRead(
   }
   const manifestFirst = session.manifestFirst || refreshRequested
   // Only this read honors Try again / Reconnect's ask-first; keep it armed while read-manifest is in flight so a gate restart still checks first.
-  const patch = { cached: generation, manifestFirst: false }
+  const patch = { cached: generation, cacheReadSettled: true, manifestFirst: false }
   const verdict = gateVerdict(gates)
   if (verdict.kind === 'open') {
     // A reachable host judges cache before it shows; bytes outside its window or routes let the manifest decide, as without cache.
@@ -132,9 +136,11 @@ function onCacheRead(
         return opened
       }
     }
-    return step(session, { cached: generation, manifestFirst, state: CHECKING }, [
-      { kind: 'read-manifest' }
-    ])
+    return step(
+      session,
+      { cached: generation, cacheReadSettled: true, manifestFirst, state: CHECKING },
+      [{ kind: 'read-manifest' }]
+    )
   }
   if (generation === null || !shellRunsGeneration(generation.compat)) {
     // Nothing to show yet: offline says so unless the dial is still retrying; dialling and pending wait for the host.
@@ -148,7 +154,7 @@ function onCacheRead(
       verdict.kind === 'pending' ||
       (verdict.kind === 'offline' && gates.retrying === true))
   ) {
-    return step(session, { cached: generation, manifestFirst: true })
+    return step(session, { cached: generation, cacheReadSettled: true, manifestFirst: true })
   }
   // Render before the verdict: the bridge holds every desktop-bound frame until this connection's status opens it.
   // An absent route offline means offline, not evidence the unreachable desktop is outdated.
@@ -229,9 +235,16 @@ export function reduceMobileWebShellSession(
   switch (event.type) {
     case 'gates-changed':
       if (awaitsGates(session.state)) {
-        return session.gates === null || gateKey(session.gates) !== gateKey(event.gates)
-          ? startFlow(session, event.gates)
-          : step(session, { gates: event.gates })
+        if (session.gates === null || gateKey(session.gates) !== gateKey(event.gates)) {
+          if (shouldKeepInFlightCacheRead(session, event.gates)) {
+            return step(session, { gates: event.gates })
+          }
+          if (canReopenOfflineCache(session, event.gates)) {
+            return onCacheRead({ ...session, gates: event.gates }, session.cached)
+          }
+          return startFlow(session, event.gates)
+        }
+        return step(session, { gates: event.gates })
       }
       return session.state.kind === 'ready'
         ? onDocumentGates(session, event.gates, session.state.compat, startFlow)

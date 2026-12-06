@@ -4,7 +4,9 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const ClientEventsSubscribeParams = lazyZodSchema(() =>
   z.object({
     // Only the desktop renderer opts in; main-process relays on the same socket cannot answer host requests.
-    browserHostRequests: z.boolean().optional()
+    browserHostRequests: z.boolean().optional(),
+    epoch: z.string().min(1).max(128).optional(),
+    afterSeq: z.number().int().nonnegative().optional()
   })
 )
 

@@ -74,11 +74,10 @@ export function createStableLogicalRpcClient(
 
   const logical: StableLogicalRpcClient = {
     sendRequest(method, params, options) {
-      if (closed) {
-        return Promise.reject(new Error('Client closed'))
-      }
-      if (suspended) {
-        return Promise.reject(new LogicalClientSuspendedError())
+      if (closed || suspended) {
+        return Promise.reject(
+          closed ? new Error('Client closed') : new LogicalClientSuspendedError()
+        )
       }
       const requestGeneration = generation
       const session = activeSession
@@ -156,6 +155,8 @@ export function createStableLogicalRpcClient(
     getReconnectAttempt: () => connectionPath.reconnectAttempt(activeSession.getReconnectAttempt()),
     getLastConnectedAt: () => activeSession.getLastConnectedAt(),
     getLastInboundAt: () => activeSession.getLastInboundAt?.() ?? null,
+    getInitialStatusReply: () =>
+      suspended ? null : (activeSession.getInitialStatusReply?.() ?? null),
     onInbound(listener) {
       inboundListeners.add(listener)
       return () => inboundListeners.delete(listener)

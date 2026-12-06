@@ -2,10 +2,10 @@ import type { RelayReconnectController } from './mobile-relay-reconnect-controll
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
 
-// Retain a healthy Relay briefly across routine app switches without waking the app.
-export const RELAY_BACKGROUND_GRACE_MS = 30_000
-// If a retained Relay stays completely silent after foreground return, hedge a parallel replacement dial instead of waiting 4s for liveness timeout.
-export const RELAY_FOREGROUND_HEDGE_MS = 750
+// Retain a healthy Relay across routine app switches without waking the app.
+export const RELAY_BACKGROUND_GRACE_MS = 60_000
+// If a retained Relay stays completely silent after foreground return, hedge a parallel replacement dial before liveness timeout.
+export const RELAY_FOREGROUND_HEDGE_MS = 2_500
 
 type RelayBackgroundGraceDependencies = {
   now: () => number
@@ -63,6 +63,7 @@ export class MobileRelayBackgroundGrace {
   private retainedRelaySuspended = false
   private readonly timer: MobileRelayBackgroundGraceTimer
   private hedgeTimer: ReturnType<typeof setTimeout> | null = null
+  private hedgeInboundUnsubscribe: (() => void) | null = null
   private hedgeGeneration = 0
 
   constructor(
@@ -114,6 +115,8 @@ export class MobileRelayBackgroundGrace {
 
   clearHedge(): void {
     this.hedgeGeneration += 1
+    this.hedgeInboundUnsubscribe?.()
+    this.hedgeInboundUnsubscribe = null
     if (this.hedgeTimer !== null) {
       this.dependencies.clearTimer(this.hedgeTimer)
       this.hedgeTimer = null
@@ -151,8 +154,16 @@ export class MobileRelayBackgroundGrace {
     }
     const resumeGeneration = this.logical.getGeneration()
     const token = this.hedgeGeneration
+    this.hedgeInboundUnsubscribe =
+      this.logical.onInbound?.(() => {
+        if (token === this.hedgeGeneration) {
+          this.clearHedge()
+        }
+      }) ?? null
     this.hedgeTimer = this.dependencies.setTimer(() => {
       this.hedgeTimer = null
+      this.hedgeInboundUnsubscribe?.()
+      this.hedgeInboundUnsubscribe = null
       if (token !== this.hedgeGeneration || !this.foregroundState) {
         return
       }

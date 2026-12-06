@@ -310,4 +310,33 @@ describe('reconnect manifest-first recovery invariants', () => {
     })
     expect(fallback.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
   })
+
+  it('keeps an in-flight cache read alive across dialling -> pending -> open gate transitions', () => {
+    const dialling = reduceMobileWebShellSession(createMobileWebShellSession('/h/host-1'), {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'connecting' })
+    })
+    expect(dialling.effects).toEqual([{ kind: 'open-cache' }])
+
+    const pending = reduceMobileWebShellSession(dialling.session, {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'connected', statusPending: true })
+    })
+    expect(pending.session.flow).toBe(dialling.session.flow)
+    expect(pending.effects).toEqual([])
+
+    const open = reduceMobileWebShellSession(pending.session, {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'connected', statusPending: false })
+    })
+    expect(open.session.flow).toBe(dialling.session.flow)
+    expect(open.effects).toEqual([])
+
+    const opened = reduceMobileWebShellSession(open.session, {
+      type: 'cache-read',
+      flow: dialling.session.flow,
+      generation: CACHED
+    })
+    expect(opened.session.state).toEqual({ kind: 'activating', source: 'cache' })
+  })
 })

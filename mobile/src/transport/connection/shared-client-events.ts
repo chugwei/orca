@@ -32,6 +32,7 @@ type Subscription = { listener: SharedClientEventListener; heardReady: boolean }
 type SharedStream = {
   listeners: Set<Subscription>
   wire: Wire | null
+  cursor: { epoch: string; seq: number } | null
   // A wire that failed before its ready opens again on the next connected edge, not in the same one.
   stopWatching: () => void
 }
@@ -92,6 +93,7 @@ function createStream(client: SharedClientEventsClient): SharedStream {
   const stream: SharedStream = {
     listeners: new Set(),
     wire: null,
+    cursor: null,
     stopWatching: () => {}
   }
   stream.stopWatching = client.onStateChange((state) => {
@@ -106,9 +108,10 @@ function createStream(client: SharedClientEventsClient): SharedStream {
 function openWire(client: SharedClientEventsClient, stream: SharedStream): void {
   const wire: Wire = { stop: null, ready: false, readyOn: null }
   stream.wire = wire
+  const params = stream.cursor ? { epoch: stream.cursor.epoch, afterSeq: stream.cursor.seq } : null
   let stop: () => void
   try {
-    stop = client.subscribe('runtime.clientEvents.subscribe', null, (payload) =>
+    stop = client.subscribe('runtime.clientEvents.subscribe', params, (payload) =>
       deliver(client, stream, wire, payload)
     )
   } catch {
@@ -139,12 +142,27 @@ function deliver(
   if (payload.type === 'ready') {
     wire.ready = true
     wire.readyOn = connectionKey(client)
+    if (
+      'epoch' in payload &&
+      typeof payload.epoch === 'string' &&
+      'seq' in payload &&
+      typeof payload.seq === 'number'
+    ) {
+      stream.cursor = { epoch: payload.epoch, seq: payload.seq }
+    } else {
+      stream.cursor = null
+    }
   } else if (payload.type === 'end' || payload.type === 'error') {
     // A wire that went live may open again at once; one refused before ready waits for a new connection.
     reopen = wire.ready
     stream.wire = null
     // Releases the transport's record too, so a path switch can't replay the dead subscribe.
     wire.stop?.()
+  } else if ('seq' in payload && typeof payload.seq === 'number' && stream.cursor) {
+    if (payload.seq <= stream.cursor.seq) {
+      return
+    }
+    stream.cursor.seq = payload.seq
   }
   let failure: { error: unknown } | null = null
   // Snapshot: a listener added mid-dispatch hears its own joined ready, not this event too.

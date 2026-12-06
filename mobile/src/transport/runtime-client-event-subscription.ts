@@ -15,6 +15,7 @@ export function subscribeRuntimeClientEvents(
 ): () => void {
   let stale = false
   let ready = false
+  let cursor: { epoch: string; seq: number } | null = null
   const unsubscribe = client.subscribe(
     'runtime.clientEvents.subscribe',
     null,
@@ -25,8 +26,12 @@ export function subscribeRuntimeClientEvents(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Stream frames are host-typed; unknown types fall through every handler.
       const event = payload as RuntimeClientEventStreamMessage | { type: 'error' }
       if (event.type === 'ready') {
-        const replayed = ready
+        const replayed = ready && event.replayStatus !== 'resumed'
         ready = true
+        cursor =
+          typeof event.epoch === 'string' && typeof event.seq === 'number'
+            ? { epoch: event.epoch, seq: event.seq }
+            : null
         handlers.onReady(replayed)
         return
       }
@@ -34,6 +39,12 @@ export function subscribeRuntimeClientEvents(
         ready = false
         handlers.onLost?.()
         return
+      }
+      if ('seq' in event && typeof event.seq === 'number' && cursor) {
+        if (event.seq <= cursor.seq) {
+          return
+        }
+        cursor.seq = event.seq
       }
       handlers.onEvent(event)
     }

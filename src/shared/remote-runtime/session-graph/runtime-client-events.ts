@@ -107,8 +107,13 @@ export type RuntimeClientEvent =
       navigation?: RuntimeNavigationTarget
     }
 
+export type ClientEventsReplayStatus = 'fresh' | 'resumed' | 'reset'
+
 export type RuntimeClientEventStreamMessage =
   | ({ type: 'ready'; subscriptionId: string } & {
+      epoch?: string
+      seq?: number
+      replayStatus?: ClientEventsReplayStatus
       snapshot?: {
         nativeChatQueueFollowUps?: boolean
         nativeChatCiResultLines?: boolean
@@ -116,7 +121,7 @@ export type RuntimeClientEventStreamMessage =
         sshStates?: { targetId: string; state: SshConnectionState }[]
       }
     })
-  | RuntimeClientEvent
+  | (RuntimeClientEvent & { seq?: number })
   // Addressed to this subscriber only, never broadcast.
   | BrowserClientHostRequestEvent
   | { type: 'end' }

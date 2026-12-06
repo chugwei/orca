@@ -49,6 +49,11 @@ function holdEntry(entry: StoreEntry, acquisitionCount: number): void {
   entry.client.setHeld?.(acquisitionCount > 0)
 }
 
+function isLiveOrDialingEntry(entry: StoreEntry): boolean {
+  const state = entry.client.getState()
+  return state === 'connected' || state === 'connecting' || state === 'handshaking'
+}
+
 export function RpcClientProvider({ children }: { children: ReactNode }) {
   // Propagate through per-host listeners; storing entries in React state would rerender the whole tree.
   const storeRef = useRef<Map<string, StoreEntry>>(new Map())
@@ -223,7 +228,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       const entry = storeRef.current.get(hostId)
       if (entry) {
         holdEntry(entry, acquisitionCount)
-        if (entry.refCount === 0) {
+        if (entry.refCount === 0 && !isLiveOrDialingEntry(entry)) {
           closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
         }
         return
@@ -246,6 +251,10 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         return
       }
       if (acquisitionCount === 0) {
+        if (entry && isLiveOrDialingEntry(entry)) {
+          holdEntry(entry, 0)
+          return
+        }
         closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
       }
     },
