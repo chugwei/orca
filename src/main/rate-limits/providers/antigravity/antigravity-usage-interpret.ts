@@ -5,20 +5,20 @@ import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS
 } from './antigravity-usage-command'
 import {
-  ANTIGRAVITY_SIGNED_OUT_REASON,
+  antigravityUsageCancelled as cancelled,
   antigravityUsageFailed as failed,
+  antigravityUsageSignInHold as signInHold,
+  antigravityUsageTimedOut as timedOut,
   antigravityUsageUnavailable as unavailable
 } from './antigravity-usage-credential-gate'
 import {
   ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
-  ANTIGRAVITY_USAGE_FAILURE_REASONS,
-  classifyAntigravityUsageFailure,
-  formatAgyErrorForDisplay,
+  buildMissingAntigravityReadingResult,
   stderrShowsInteractiveSignIn
 } from './antigravity-usage-error'
 import {
   parseAntigravityUsageStdout,
-  readAntigravityErrorEnvelope,
+  projectAntigravityUsageLimits,
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
 
@@ -27,6 +27,8 @@ const unsupportedUsageRuntimes = new Set<string>()
 export type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'timedOut'> & {
   signal?: ProcessResult['signal']
   environmentResolved?: boolean
+  proxyError?: string
+  sawModelTurn?: boolean
 }
 
 export function isAntigravityUsageUnsupportedForRuntime(runtimeKey: string): boolean {
@@ -36,62 +38,34 @@ export function isAntigravityUsageUnsupportedForRuntime(runtimeKey: string): boo
 export function interpretAntigravityUsageResult(
   result: AgyResult,
   runtimeKey: string,
-  now: () => number
+  now: () => number,
+  signal?: AbortSignal
 ): ProviderRateLimits {
   const reading = parseAntigravityUsageStdout(result.stdout)
+  // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
+  if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
+    unsupportedUsageRuntimes.add(runtimeKey)
+    return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+  }
+  if (signal?.aborted) {
+    return cancelled(now())
+  }
+  if (result.proxyError) {
+    return failed(result.proxyError, 'network', now())
+  }
+  // A completed browser sign-in still yields a reading; only a failed read holds future polls.
   if (
     !reading &&
     (result.timedOut || result.code !== 0) &&
     stderrShowsInteractiveSignIn(result.stderr)
   ) {
-    return {
-      ...unavailable(
-        'Antigravity usage is not available. Sign in with `agy`, then refresh usage.',
-        'missing-credentials',
-        now()
-      ),
-      usageMetadata: {
-        source: 'cli',
-        attemptedSources: ['cli'],
-        failureKind: 'missing-credentials',
-        retryAtMs: ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS
-      }
-    }
-  }
-  if (!reading && stdoutShowsModelTurn(result.stdout)) {
-    unsupportedUsageRuntimes.add(runtimeKey)
-    return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+    return signInHold(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, now())
   }
   if (result.timedOut) {
-    return failed(
-      'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
-      'usage-unavailable',
-      now()
-    )
+    return timedOut(now())
   }
   if (!reading) {
-    const failure = classifyAntigravityUsageFailure(`${result.stdout}\n${result.stderr}`)
-    if (failure?.signedOut) {
-      return unavailable(ANTIGRAVITY_SIGNED_OUT_REASON, failure.failureKind, now())
-    }
-    if (failure) {
-      return failed(
-        ANTIGRAVITY_USAGE_FAILURE_REASONS[failure.failureKind] ??
-          'Antigravity usage is not available. The CLI could not read this account’s quota.',
-        failure.failureKind,
-        now()
-      )
-    }
-    const agyError = formatAgyErrorForDisplay(readAntigravityErrorEnvelope(result.stdout) ?? '')
-    if (agyError) {
-      return failed(`Antigravity usage is not available. agy reported: ${agyError}`, 'parse', now())
-    }
-    const exitDetail = result.code === 0 || result.code === null ? '' : ` (exit ${result.code})`
-    return failed(
-      `Antigravity usage is not available. The Antigravity CLI did not report a quota${exitDetail}.`,
-      'parse',
-      now()
-    )
+    return buildMissingAntigravityReadingResult(result, now())
   }
 
   if (reading.buckets.length === 0) {
@@ -102,21 +76,7 @@ export function interpretAntigravityUsageResult(
     )
   }
 
-  return {
-    provider: 'antigravity',
-    session: reading.session,
-    weekly: reading.weekly,
-    buckets: reading.buckets.map(({ id: _id, ...bucket }) => bucket),
-    updatedAt: now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: {
-      source: 'cli',
-      attemptedSources: ['cli'],
-      lastSuccessfulSource: 'cli',
-      credentialSource: 'antigravity-cli'
-    }
-  }
+  return projectAntigravityUsageLimits(reading, now())
 }
 
 export function antigravityUnsupportedVersionError(version: string | null): string {

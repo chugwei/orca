@@ -80,15 +80,15 @@ export class MobileEndpointSupervisor {
       isActive: () => this.isActive(),
       isForeground: () => this.backgroundGrace.isForeground(),
       directProbe: () => this.directProbe,
+      directGrace: () => this.directGrace,
+      hysteresis: this.hysteresis,
       bundle: () => this.bundle,
       adoptBundle: (bundle: MobileRelayCredentialBundle) => (this.bundle = bundle),
       logRelay: this.logRelay
     }
     this.nudgeRouter = createSupervisorNudgeRouter({
       ...shared,
-      setForeground: this.setForeground.bind(this),
-      directGrace: () => this.directGrace,
-      readLocalNetwork: dependencies.readLocalNetwork
+      setForeground: this.setForeground.bind(this)
     })
     this.leaseRotation = new RelayLeaseRotationTimer(dependencies, () => {
       this.relayRotationPending = true
@@ -96,7 +96,7 @@ export class MobileEndpointSupervisor {
     })
     this.directGrace = new MobileRelayDirectGraceTimer(
       dependencies,
-      logical,
+      shared,
       hostId,
       () => void this.recoverRelay(true, true)
     )
@@ -104,7 +104,6 @@ export class MobileEndpointSupervisor {
       ...shared,
       hostId,
       relay,
-      hysteresis: this.hysteresis,
       leaseRotation: this.leaseRotation,
       clearRotationPending: () => (this.relayRotationPending = false),
       subscribeAbort: this.dialAbort.subscribe
@@ -259,7 +258,8 @@ export class MobileEndpointSupervisor {
     forceReplacement ||= this.pendingReplace
     ownsRecovery ||= this.pendingReplace
     this.pendingReplace = false
-    if (!forceReplacement && !this.relayReconnect.needsRecovery(this.logical.getState())) {
+    const needs = this.relayReconnect.needsRecovery(this.logical.getState())
+    if (!forceReplacement && (!needs || this.directGrace.holdsRelayForDirect())) {
       return
     }
     const deferral = this.relayReconnect.deferral()
@@ -287,24 +287,25 @@ export class MobileEndpointSupervisor {
         isActive: this.isActive,
         logRelay: this.logRelay
       })
-      if (outcome.clearPendingReplace || outcome.setPendingReplace) {
-        this.pendingReplace = outcome.setPendingReplace
-      }
+      this.pendingReplace = outcome.clearPendingReplace
+        ? false
+        : outcome.setPendingReplace || this.pendingReplace
       ;({ retryAfterOperation, withdrewWithoutDial } = outcome)
     } finally {
       this.operationOwner = 'none'
       if (forceReplacement && this.relayRotationPending && this.isActive()) {
         this.leaseRotation.armRetry(this.relayReconnect.retryDelayMs(5000))
       }
-      const queuedReplace =
-        withdrewWithoutDial && this.replaceQueuedBehindRecovery && this.pendingReplace
-      const queuedRetry =
-        this.recoveryQueuedBehindOperation &&
-        (withdrewWithoutDial || (forceReplacement && !ownsRecovery)) &&
-        this.relayReconnect.needsRecovery(this.logical.getState())
+      const [r, q] = [this.replaceQueuedBehindRecovery, this.recoveryQueuedBehindOperation]
+      const replay =
+        retryAfterOperation ||
+        (withdrewWithoutDial && r && this.pendingReplace) ||
+        (q &&
+          (withdrewWithoutDial || (forceReplacement && !ownsRecovery)) &&
+          this.relayReconnect.needsRecovery(this.logical.getState()))
       this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
-      if ((retryAfterOperation || queuedReplace || queuedRetry) && this.isActive()) {
-        this.recoverRelay().catch((e: unknown) =>
+      if (replay && this.isActive()) {
+        void this.recoverRelay().catch((e) =>
           this.logRelay('relay recovery replay failed', String(e).slice(0, 80))
         )
       }

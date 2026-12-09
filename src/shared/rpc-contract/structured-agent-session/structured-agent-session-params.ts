@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
-import { AgentSessionOptions, CompactInstructions } from './structured-agent-session-message-params'
+import { CompactInstructions } from './structured-agent-session-message-params'
 import { TerminalClose } from '../terminal/terminal-unary-params'
 import { Identifier, JournalCursor, SessionId } from './structured-agent-session-identifiers'
 import {
@@ -238,7 +238,8 @@ export const FindParams = lazyZodSchema(() =>
         .optional(),
       anchor: z.number().int().nonnegative().optional(),
       index: z.number().int().nonnegative().optional(),
-      firstOnly: z.literal(true).optional()
+      firstOnly: z.literal(true).optional(),
+      foldSearchVariants: z.literal(true).optional()
     })
     .strict()
 )
@@ -265,19 +266,18 @@ export const RewindParams = lazyZodSchema(() =>
     .object({
       envelope: MutationEnvelope,
       itemId: Identifier('Invalid item id', 4096),
-      expectedEpoch: Identifier('Invalid journal epoch')
+      expectedEpoch: Identifier('Invalid journal epoch'),
+      /** Only sent when the host advertises agent-session.rewind-files.v1; older strict hosts reject it. */
+      restoreFiles: z.boolean().optional()
     })
     .strict()
 )
 
-export const SwitchProviderParams = lazyZodSchema(() =>
+export const RewindCheckpointParams = lazyZodSchema(() =>
   z
     .object({
-      envelope: MutationEnvelope,
-      agent: StructuredAgent,
-      harnessInstanceId: AntigravityInstanceIdSchema.optional(),
-      options: AgentSessionOptions.optional(),
-      permissionMode: Identifier('Invalid permission mode').optional()
+      sessionId: SessionId,
+      itemId: Identifier('Invalid item id', 4096)
     })
     .strict()
 )

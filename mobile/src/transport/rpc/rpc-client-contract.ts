@@ -5,6 +5,7 @@ import type { MobileConnectionPath } from '../connection/stable-logical-rpc-clie
 import type { ConnectionState, ForegroundNudgeReason } from '../connection/connection-state'
 import type { RpcResponse } from './rpc-wire-types'
 import type { UnvalidatedRpcRequestPort } from './unvalidated-rpc-request-port'
+import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 
 export type ConnectOptions = {
   onStateChange?: (state: ConnectionState) => void
@@ -13,6 +14,8 @@ export type ConnectOptions = {
   hostId?: string
   /** True when this host already connected in the current app session (survives manual Retry). */
   previouslyConnected?: boolean
+  /** Optional native Ed25519 device-key auth session provider (injected by native host lifecycle). */
+  prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
 }
 
 type StreamingListener = (result: unknown) => void
@@ -48,6 +51,12 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   getInitialStatusReply?: () => Promise<RpcResponse> | null
   /** False when this transport would refuse an `envelope`; absent means it carries one. */
   carriesRpcEnvelope?: () => boolean
+  /** Current E2EE v2 session transcript hash when authenticated over v2; null on legacy or before ready. */
+  getTranscriptHashB64?: () => string | null
+  /** True when the current physical socket authenticated with an Ed25519 device key. */
+  isDeviceKeyAuthenticated?: () => boolean
+  /** Device id the current physical socket signed in with by key; null for bearer auth. */
+  getAuthenticatedDeviceKeyId?: () => string | null
   onStateChange: (listener: (state: ConnectionState) => void) => () => void
   notifyForeground: (reason?: ForegroundNudgeReason) => void
   // False while no screen holds this client, so its timed reconnect retries pause.

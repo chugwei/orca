@@ -79,6 +79,7 @@ export function createMobileWebShellSession(
     verdicted: false,
     pageFaultBuildId: null,
     verifiedDownloadBuildId: null,
+    repairedGenerationBuildId: null,
     ...CLEAR_RETRY_FLAGS,
     flow: 0
   }
@@ -202,10 +203,13 @@ function onManifestRead(
 }
 
 // Reenter gates after failure: ready may hold unreadable reconnect status, which must not become a bundle-unavailable wall.
-const refetchAfterDelete: RefetchAfterDelete = (session, gates) =>
-  startFlow(session, gates, { retriedOnce: true, cached: null, ...CLEAR_RETRY_FLAGS }, [
-    { kind: 'delete-cache' }
-  ])
+const refetchAfterDelete: RefetchAfterDelete = (session, gates, buildId) =>
+  startFlow(
+    session,
+    gates,
+    { retriedOnce: true, repairedGenerationBuildId: buildId, cached: null, ...CLEAR_RETRY_FLAGS },
+    [{ kind: 'delete-cache' }]
+  )
 
 function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileWebShellStep {
   if (session.state.kind === 'failed' && session.state.reason === 'host-profile-unreadable') {
@@ -215,10 +219,11 @@ function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileW
   if (session.gates === null || sameRouteView(view, session)) {
     return step(session, { wide })
   }
-  // Preserve flow so startFlow advances beyond in-flight results, and keep verifiedDownloadBuildId so rotation cannot grant another redownload.
+  // Preserve flow so startFlow advances beyond in-flight results, and keep verifiedDownloadBuildId and repairedGenerationBuildId so rotation cannot grant another redownload.
   const fresh = {
     ...createMobileWebShellSession(session.routePathname, wide, session.appNamesRoute),
     verifiedDownloadBuildId: session.verifiedDownloadBuildId,
+    repairedGenerationBuildId: session.repairedGenerationBuildId,
     flow: session.flow
   }
   return startFlow(fresh, session.gates)
@@ -253,18 +258,14 @@ export function reduceMobileWebShellSession(
       return onCacheRead(session, event.generation, event.manifestFirst === true)
     case 'manifest-read':
       return onManifestRead(session, event.manifest)
-    case 'fetch-progress':
+    case 'fetch-progress': {
+      const { completedAssets, totalAssets, receivedBytes, totalBytes } = event
       return session.state.kind === 'fetching'
         ? step(session, {
-            state: {
-              kind: 'fetching',
-              completedAssets: event.completedAssets,
-              totalAssets: event.totalAssets,
-              receivedBytes: event.receivedBytes,
-              totalBytes: event.totalBytes
-            }
+            state: { kind: 'fetching', completedAssets, totalAssets, receivedBytes, totalBytes }
           })
         : step(session, {})
+    }
     case 'download-staged':
       return session.state.kind === 'fetching'
         ? step(session, { state: { kind: 'activating', source: 'download' } })

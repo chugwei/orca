@@ -1,7 +1,4 @@
-import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
-import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
-import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
-import { hasDeepSeekApiKey } from '../../deepseek/deepseek-api-key-store'
+import { readPersistedCredentialFlags } from './service-window-lifecycle'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type {
@@ -33,26 +30,13 @@ export async function readAccountStreamUsageSnapshot(input: {
   }
   antigravityInstances: Readonly<Record<string, AntigravityInstanceUsage>>
 }): Promise<AccountStreamUsage> {
-  const [
-    minimaxCookieConfigured,
-    minimaxApiKeyConfigured,
-    zcodePlanApiKeyConfigured,
-    deepseekApiKeyConfigured
-  ] = await Promise.all([
-    hasMiniMaxSessionCookie(),
-    hasMiniMaxApiKey(),
-    hasZcodePlanApiKey(),
-    hasDeepSeekApiKey()
-  ])
+  const persisted = await readPersistedCredentialFlags()
   const resolved = input.antigravityInstancesResolver?.()
   return {
     usageRevision: input.revision,
     rateLimits: {
       ...input.state,
-      minimaxCookieConfigured,
-      minimaxApiKeyConfigured,
-      zcodePlanApiKeyConfigured,
-      deepseekApiKeyConfigured,
+      ...persisted,
       opencodeGoApiKeyConfigured: input.openCodeGoApiKeyConfigured,
       grokAuthConfigured: input.grokAuthConfigured,
       cursorAuthConfigured: input.cursorAuthConfigured,

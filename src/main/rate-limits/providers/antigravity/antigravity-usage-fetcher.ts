@@ -29,13 +29,17 @@ import {
 import {
   antigravityUsageCancelled as cancelled,
   antigravityUsageFailed as failed,
+  antigravityUsageTimedOut as timedOut,
   antigravityUsageUnavailable as unavailable,
   checkHostAntigravityUsageCredentials,
   checkWslAntigravityUsageCredentials,
   type AntigravityCredentialPresenceCheck,
   type WslAntigravityRunner
 } from './antigravity-usage-credential-gate'
-import { prepareHostAntigravityRunner } from './antigravity-usage-host-program'
+import {
+  prepareHostAntigravityRunner,
+  type HostAntigravityRunner
+} from './antigravity-usage-host-program'
 import {
   ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
   antigravitySpawnFailureMessage
@@ -123,11 +127,7 @@ async function readAntigravityUsage(
     )
 
   let run: AgyRun
-  let verifyVersion:
-    | (() => Promise<
-        { supported: true; version: string } | { supported: false; version: string | null }
-      >)
-    | null = null
+  let verifyVersion: HostAntigravityRunner['verifyVersion'] | null = null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
     const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
@@ -196,6 +196,12 @@ async function readAntigravityUsage(
   } else {
     // WSL runs cannot cheaply stat the guest binary; recheck before spending quota on /usage.
     const versionRun = await run(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS)
+    if (options.signal?.aborted) {
+      return cancelled(now())
+    }
+    if (versionRun.timedOut) {
+      return timedOut(now())
+    }
     // Exit 127 proves absence only after the guest login PATH was resolved.
     if (wsl && versionRun.code === 127) {
       return versionRun.environmentResolved === false
@@ -225,5 +231,5 @@ async function readAntigravityUsage(
   }
 
   const result = await run(ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_USAGE_TIMEOUT_MS)
-  return interpretAntigravityUsageResult(result, runtimeKey, now)
+  return interpretAntigravityUsageResult(result, runtimeKey, now, options.signal)
 }

@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import type {
-  AgentSessionPendingProviderSwitchSummary,
-  AgentSessionStatusSummary
-} from '../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getStructuredAgentSessionStatusFeed,
@@ -152,46 +149,6 @@ export function useStructuredAgentSessionActiveAgent(
   )
 }
 
-function pendingSwitchKey(pending: AgentSessionPendingProviderSwitchSummary | undefined): string {
-  if (!pending) {
-    return ''
-  }
-  return [
-    pending.agent,
-    pending.harnessInstanceId ?? '',
-    pending.model ?? '',
-    pending.effort ?? '',
-    pending.fastMode ?? '',
-    pending.serviceTier ?? ''
-  ].join('\u0000')
-}
-
-export function useStructuredAgentSessionPendingSwitch(
-  sessionId: string,
-  target: RuntimeClientTarget
-): AgentSessionPendingProviderSwitchSummary | null {
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  const key = useSyncExternalStore(
-    subscribe,
-    () => pendingSwitchKey(feed.getSnapshot().get(sessionId)?.pendingProviderSwitch),
-    () => ''
-  )
-  return useMemo(() => {
-    if (!key) {
-      return null
-    }
-    const [agent, harnessInstanceId, model, effort, fastMode, serviceTier] = key.split('\u0000')
-    return {
-      agent,
-      ...(harnessInstanceId ? { harnessInstanceId } : {}),
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
-      ...(fastMode ? { fastMode } : {}),
-      ...(serviceTier ? { serviceTier } : {})
-    }
-  }, [key])
-}
-
 function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): string {
   if (!summary) {
     return ''
@@ -201,12 +158,11 @@ function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): strin
     summary.stopping ? 1 : 0,
     structuredAgentSessionOptionStamp(summary),
     summary.agent ?? null,
-    summary.harnessInstanceId ?? null,
-    summary.pendingProviderSwitch ?? null
+    summary.harnessInstanceId ?? null
   ])
 }
 
-/** One feed subscription per chat covering startup phase, stopping, options, active agent and pending switch. */
+/** One feed subscription per chat covering startup phase, stopping, options and active agent. */
 export function useStructuredAgentSessionHostExecution(
   sessionId: string,
   target: RuntimeClientTarget
@@ -216,7 +172,6 @@ export function useStructuredAgentSessionHostExecution(
   optionStamp: string
   agent: string | null
   harnessInstanceId: string | null
-  pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
 } {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   const key = useSyncExternalStore(
@@ -231,25 +186,22 @@ export function useStructuredAgentSessionHostExecution(
         stopping: false,
         optionStamp: '',
         agent: null,
-        harnessInstanceId: null,
-        pendingSwitch: null
+        harnessInstanceId: null
       }
     }
-    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, instanceRaw, pendingSwitch]: [
+    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, instanceRaw]: [
       string | null,
       number,
       string,
       string | null,
-      string | null,
-      AgentSessionPendingProviderSwitchSummary | null
+      string | null
     ] = JSON.parse(key)
     return {
       phase: phaseRaw === 'starting' || phaseRaw === 'ready' ? phaseRaw : null,
       stopping: stoppingRaw === 1,
       optionStamp: optionStamp ?? '',
       agent: agentRaw || null,
-      harnessInstanceId: instanceRaw || null,
-      pendingSwitch: pendingSwitch ?? null
+      harnessInstanceId: instanceRaw || null
     }
   }, [key])
 }

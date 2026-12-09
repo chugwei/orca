@@ -1,5 +1,6 @@
 import {
   DECISIVE_PROBE_TIMEOUT_MS,
+  LAN_RESUME_PROBE_TIMEOUT_MS,
   type RpcSessionIdentity,
   type RpcSessionLivenessWatchdog
 } from './rpc-session-liveness-watchdog'
@@ -15,7 +16,10 @@ export function probeConnectedDirectForeground(
   tailnetEndpoint: boolean
 ): void {
   if (reason === 'app-resume') {
-    liveness.probeAfterBackground(session)
+    liveness.probeAfterBackground(
+      session,
+      tailnetEndpoint ? DECISIVE_PROBE_TIMEOUT_MS : LAN_RESUME_PROBE_TIMEOUT_MS
+    )
     return
   }
   const networkChange = reason === 'network-change'

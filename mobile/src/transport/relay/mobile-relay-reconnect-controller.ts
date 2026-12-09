@@ -1,7 +1,7 @@
 import type { MobileRelayRpcSession } from './mobile-relay-rpc-session-contract'
-import { MobileE2EEAuthenticationError } from '../encryption/mobile-e2ee-v2-physical-channel'
+import { PairedE2EEAuthenticationError } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { RELAY_STABLE_CONNECTION_MS, RelayRetryDelays } from './mobile-relay-retry-delays'
-import { relayDirectorRetryAfterMs } from './mobile-relay-resume-director'
+import { relayDirectorRetryAfterMs } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   evaluateRelayRecoveryDeferral,
   isExplicitCredentialRejection,
@@ -35,7 +35,8 @@ type DialOutcome = { evidence?: Error | null }
 type RetainableRelaySession = Pick<MobileRelayRpcSession, 'getFailure' | 'notifyForeground'>
 
 export class RelayReconnectController {
-  private readonly failureCount = new RelayRecoveryFailureCount(RELAY_STABLE_CONNECTION_MS)
+  /** Recovery dials mark the network they go out on (`handoffs.beginDial`, STA-20052). */
+  readonly failureCount = new RelayRecoveryFailureCount(RELAY_STABLE_CONNECTION_MS)
   private readonly evidence = new RelayRecoveryEvidence()
   private activeRelayConnectedAt: number | null = null
   private lastForegroundReturnAt: number | null = null
@@ -64,9 +65,9 @@ export class RelayReconnectController {
       () => this.nextAttemptAt
     )
     this.credentials = new RelayCredentialEligibility(dependencies.now)
+    this.failureCount.handoffs.useClock(dependencies)
   }
 
-  getFailureCount = (): number => this.failureCount.current()
   setHeld = (held: boolean): void => this.retryTimer.setHeld(held, this.recoveryGate !== null)
   assertHostReachability = (reachability: RelayHostReachability): void =>
     this.evidence.assert(reachability)
@@ -116,6 +117,11 @@ export class RelayReconnectController {
     if (reason === 'app-resume' && this.needsRecovery(logical.getState())) {
       this.reset(true)
     }
+    // A connectivity handoff (STA-20052) gets one dial ahead of the backoff, never ahead of Retry-After.
+    this.failureCount.handoffs.onNudge(reason, () => {
+      this.nextAttemptAt = this.retryAfterUntil
+      this.onRetry()
+    })
     if (
       this.recoveryGate === 'fresh-credential' ||
       logical.getActivePath() !== 'relay' ||
@@ -129,28 +135,27 @@ export class RelayReconnectController {
     if (!this.needsRecovery(state)) {
       return null
     }
-    if (logical.getActivePath() !== 'relay') {
-      this.onRetry()
-      return null
-    }
-    const failure = this.activeSession?.getFailure() ?? null
-    this.activeSession = null
-    const immediate =
-      failure !== null &&
-      isTransportDropEligibleForImmediateRedial({
-        failure,
-        isAuthError: failure instanceof MobileE2EEAuthenticationError,
-        retryAfterMs: relayDirectorRetryAfterMs(failure),
-        lastForegroundReturnAt: this.lastForegroundReturnAt,
-        now: this.dependencies.now(),
-        failureCount: this.failureCount.current(),
-        hasRecoveryGate: this.recoveryGate !== null
-      })
-    if (failure && !immediate) {
-      this.registerFailure(failure)
-    } else {
-      this.lastForegroundReturnAt = this.activeRelayConnectedAt = null
-      this.nextAttemptAt = failure ? this.retryAfterUntil : this.nextAttemptAt
+    const failure =
+      logical.getActivePath() === 'relay' ? (this.activeSession?.getFailure() ?? null) : null
+    if (logical.getActivePath() === 'relay') {
+      this.activeSession = null
+      const immediate =
+        failure !== null &&
+        isTransportDropEligibleForImmediateRedial({
+          failure,
+          isAuthError: failure instanceof PairedE2EEAuthenticationError,
+          retryAfterMs: relayDirectorRetryAfterMs(failure),
+          lastForegroundReturnAt: this.lastForegroundReturnAt,
+          now: this.dependencies.now(),
+          failureCount: this.failureCount.current(),
+          hasRecoveryGate: this.recoveryGate !== null
+        })
+      if (failure && !immediate) {
+        this.registerFailure(failure)
+      } else {
+        this.lastForegroundReturnAt = this.activeRelayConnectedAt = null
+        this.nextAttemptAt = failure ? this.retryAfterUntil : this.nextAttemptAt
+      }
     }
     this.onRetry()
     return failure
@@ -180,7 +185,8 @@ export class RelayReconnectController {
     this.retryTimer.forgetPause()
     if (needsRefresh) {
       this.failureCount.reset()
-      this.nextAttemptAt = 0
+      // A director Retry-After still stands: the reprobes that follow never dial ahead of it.
+      this.nextAttemptAt = this.retryAfterUntil
       this.recoveryGate = 'fresh-credential'
       this.reprobe.reset()
       this.retryTimer.clear()
@@ -258,12 +264,17 @@ export class RelayReconnectController {
     }
     const failureCount = this.failureCount.recordAfterConnection(this.activeRelayConnectedAt, now)
     this.activeRelayConnectedAt = null
-    const redial = hostOffline && this.failureCount.claimAttachTimeoutRedial(error)
-    const waitMs = this.retryAfterUntil - now
-    const delay = this.delays.failureDelayMs(hostOffline, failureCount, redial, waitMs)
+    const redial = this.failureCount.noteFailure(hostOffline, error)
+    // A dial from before a connectivity handoff failed on the old network: the new one gets its
+    // single immediate dial (never ahead of Retry-After) instead of this failure's backoff.
+    const delay = this.failureCount.staleDial
+      ? Math.max(0, this.retryAfterUntil - now)
+      : this.delays.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
     this.nextAttemptAt = now + delay
-    const isAuth = error instanceof MobileE2EEAuthenticationError
-    const nextGate = nextRecoveryGateForFailure(isAuth, credentialRejected)
+    const nextGate = nextRecoveryGateForFailure(
+      error instanceof PairedE2EEAuthenticationError,
+      credentialRejected
+    )
     if (nextGate) {
       this.holdGate(scheduleRetry, nextGate)
       return
@@ -279,15 +290,10 @@ export class RelayReconnectController {
     this.scheduleRetry(delay)
   }
 
-  handleDemand(logical: StableLogicalRpcClient): boolean {
-    if (!this.needsRecovery(logical.getState())) {
-      return false
-    }
-    this.restartBackoff()
-    return true
-  }
+  handleDemand = (logical: StableLogicalRpcClient): boolean =>
+    this.needsRecovery(logical.getState()) ? (this.restartBackoff(), true) : false
 
-  restartBackoff(): void {
+  restartBackoff = (): void => {
     this.reset(true)
     this.retryTimer.forgetPause()
     this.onRetry()
@@ -307,6 +313,7 @@ export class RelayReconnectController {
     this.retryTimer.clear()
     this.retryTimer.forgetPause()
     this.reprobe.dropPass()
+    this.failureCount.handoffs.dispose()
     this.activeSession = this.activeRelayConnectedAt = null
   }
 

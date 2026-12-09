@@ -8,6 +8,7 @@ export type ModelMenuReadScope = {
   agent: string
   harnessInstanceId?: string
   worktree?: string
+  selectedModel?: string
 }
 type Request = {
   live: boolean
@@ -30,6 +31,7 @@ export async function readModelMenuCatalog(
     scope.agent,
     scope.harnessInstanceId,
     scope.worktree,
+    scope.selectedModel,
     modelMenuRequestContext(scope.target),
     waited
   ])
@@ -53,6 +55,7 @@ export async function readModelMenuCatalog(
               agent: scope.agent,
               ...(scope.harnessInstanceId ? { harnessInstanceId: scope.harnessInstanceId } : {}),
               ...(scope.worktree ? { worktree: scope.worktree } : {}),
+              ...(scope.selectedModel ? { selectedModel: scope.selectedModel } : {}),
               ...(waited ? { waitForListing: true } : {})
             },
             { beforeSend }

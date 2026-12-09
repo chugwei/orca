@@ -1,6 +1,8 @@
 import type { BrowserWindow } from 'electron'
 import { readAccountStreamUsageSnapshot } from './rate-limit-state-snapshot'
+import { abortHostAntigravityInstances } from './service-antigravity-instances-helper'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
+import { bindRateLimitWindowListeners } from './service-window-lifecycle'
 import {
   type CodexAccountSelectionTarget,
   normalizeCodexAccountSelectionTarget
@@ -17,6 +19,7 @@ import {
   type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
+  type GeminiCliOAuthEnabledResolver,
   type InactiveCodexAccountInfo
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -48,24 +51,28 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return this.refreshIfWatched()
   }
 
-  setCodexHomePathResolver(resolver: CodexHomePathResolver): void {
-    this.codexHomePathResolver = resolver
-  }
-
+  setCodexHomePathResolver = (resolver: CodexHomePathResolver) =>
+    (this.codexHomePathResolver = resolver)
   setCodexFetchTarget(target?: CodexAccountSelectionTarget): void {
-    this.codexFetchTarget = normalizeCodexAccountSelectionTarget(target)
+    const next = normalizeCodexAccountSelectionTarget(target)
+    if (!this.isSameCodexTarget(this.codexFetchTarget, next)) {
+      this.credentialChangeWatcher.clear('codex')
+    }
+    this.codexFetchTarget = next
   }
-
-  setKimiHomeResolver(resolver: KimiHomeResolver): void {
+  setKimiHomeResolver = (resolver: KimiHomeResolver) => {
     this.kimiHomeResolver = resolver
+    this.credentialChangeWatcher.clear('kimi')
   }
-
-  setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {
-    this.claudeAuthPreparationResolver = resolver
-  }
+  setClaudeAuthPreparationResolver = (resolver: ClaudeAuthPreparationResolver) =>
+    (this.claudeAuthPreparationResolver = resolver)
 
   setClaudeFetchTarget(target?: ClaudeAccountSelectionTarget): void {
-    this.claudeFetchTarget = normalizeClaudeAccountSelectionTarget(target)
+    const next = normalizeClaudeAccountSelectionTarget(target)
+    if (!this.isSameClaudeTarget(this.claudeFetchTarget, next)) {
+      this.credentialChangeWatcher.clear('claude')
+    }
+    this.claudeFetchTarget = next
   }
 
   setOpenCodeGoConfigResolver(
@@ -75,23 +82,23 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.openCodeGoConfigResolver = resolver
     this.openCodeGoApiKeyResolver = apiKeyResolver ?? null
   }
-
-  setMiniMaxConfigResolver(
-    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
-  ): void {
-    this.miniMaxConfigResolver = resolver
+  setMiniMaxConfigResolver = (
+    r: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
+  ) => {
+    this.miniMaxConfigResolver = r
   }
-
-  setZcodePlanConfigResolver(
-    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
-  ): void {
-    this.zcodePlanConfigResolver = resolver
+  setZcodePlanConfigResolver = (
+    r: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
+  ) => {
+    this.zcodePlanConfigResolver = r
   }
-
-  setDeepSeekConfigResolver(
-    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
-  ): void {
-    this.deepSeekConfigResolver = resolver
+  setGeminiCliOAuthEnabledResolver = (r: GeminiCliOAuthEnabledResolver) => {
+    this.geminiCliOAuthEnabledResolver = r
+  }
+  setDeepSeekConfigResolver = (
+    r: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
+  ) => {
+    this.deepSeekConfigResolver = r
   }
 
   async refreshDeepSeek(): Promise<RateLimitState> {
@@ -111,6 +118,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeAccountsGeneration += 1
     this.inactiveClaudeCache.clear()
     this.inactiveClaudeFetching.clear()
+    for (const key of this.switchAccountChecks.keys()) {
+      if (key.startsWith('claude:')) {
+        this.switchAccountChecks.delete(key)
+      }
+    }
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -157,16 +169,13 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     void this.syncAntigravityAccountsSnapshot().catch(() => {})
   }
 
-  setAntigravityInstancesResolver(
-    resolver: () => {
-      instances: Record<string, AntigravityInstanceConfig>
-      stateDirectory: string
-    }
-  ): void {
+  setAntigravityInstancesResolver = (
+    resolver: () => { instances: Record<string, AntigravityInstanceConfig>; stateDirectory: string }
+  ): void => {
     this.antigravityInstancesResolver = resolver
   }
 
-  setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
+  setNetworkProxySettingsResolver = (resolver: () => NetworkProxySettings): void => {
     this.networkProxySettingsResolver = resolver
   }
 
@@ -183,33 +192,28 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   attach(mainWindow: BrowserWindow): void {
     this.detachWindowListeners?.()
     this.mainWindow = mainWindow
-    const refreshOnResume = (): void => {
+    const onResume = (allowVisibleBootstrap = false): void => {
       this.flushDesktopUsage()
-      void this.refreshIfWatched()
+      this.syncPollTimer()
+      void this.refreshIfWatched({ allowVisibleBootstrap })
     }
-    // Replacing windows must also detach the old closed listener.
-    const detachWindowListeners = (): void => {
-      mainWindow.removeListener('focus', refreshOnResume)
-      mainWindow.removeListener('show', refreshOnResume)
-      mainWindow.removeListener('restore', refreshOnResume)
-      mainWindow.removeListener('closed', onClosed)
-    }
-    const onClosed = (): void => {
-      detachWindowListeners()
-      if (this.detachWindowListeners === detachWindowListeners) {
-        this.detachWindowListeners = null
+    const detach = bindRateLimitWindowListeners(mainWindow, {
+      onFocus: () => onResume(false),
+      onVisible: () => onResume(true),
+      onPause: () => this.syncPollTimer(),
+      onClosed: () => {
+        if (this.detachWindowListeners === detach) {
+          this.detachWindowListeners = null
+        }
+        if (this.mainWindow === mainWindow) {
+          this.mainWindow = null
+          this.usagePublication.clearDesktop()
+          this.syncPollTimer()
+        }
       }
-      if (this.mainWindow === mainWindow) {
-        this.mainWindow = null
-        this.usagePublication.clearDesktop()
-      }
-    }
-    mainWindow.on('focus', refreshOnResume)
-    mainWindow.on('show', refreshOnResume)
-    mainWindow.on('restore', refreshOnResume)
-    mainWindow.on('closed', onClosed)
-    this.detachWindowListeners = detachWindowListeners
-    // Quota probes spawn CLIs/use network; defer past first paint, then show/focus refresh.
+    })
+    this.detachWindowListeners = detach
+    this.syncPollTimer()
     this.scheduleDeferredStartupRefresh()
   }
 
@@ -237,6 +241,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       ) {
         this.fullFetchQueued ??= { force: false }
       }
+      this.syncPollTimer()
     }
     let released = false
     return () => {
@@ -252,30 +257,31 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   start(options: { fetchImmediately?: boolean } = {}): void {
     this.publicationStopped = false
+    this.pollScheduler.start()
     if (options.fetchImmediately !== false) {
       this.clearDeferredStartupRefresh()
       void this.fetchAll()
     } else {
-      this.scheduleDeferredStartupRefresh()
+      if (this.mainWindow || this.usageViewers > 0) {
+        this.scheduleDeferredStartupRefresh()
+      }
       // Passive terminal usage needs account attribution even without a usage viewer.
       if (this.isProviderUsageEnabled('claude') && !this.isClaudeOAuthUsageEnabled()) {
         void this.fetchClaudeOnly({ force: true })
       }
     }
-    this.startTimer()
+    this.syncPollTimer()
   }
 
   stop(): void {
     this.publicationStopped = true
     this.usagePublication.clear()
     this.abortActiveFetchCycle()
-    for (const controller of this.antigravityInstanceAbortControllers.values()) {
-      controller.abort()
-    }
-    this.antigravityInstanceAbortControllers.clear()
+    abortHostAntigravityInstances(this as never)
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()
     this.inactiveCodexFetching.clear()
+    this.switchAccountChecks.clear()
     this.resolveAndClearFetchIdleWaiters()
     this.stopTimer()
     this.clearDeferredStartupRefresh()

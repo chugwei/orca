@@ -85,7 +85,14 @@ export function createAntigravityInstanceLaunchSpec(input: {
       pin: { accountHomeVariable: ANTIGRAVITY_INSTANCE_ENV_VAR },
       resolve: async () => home,
       environment: (_accountHome, env) => antigravityInstanceEnvironment(instanceHomePath, env),
-      prepare: async (env, config, assertCurrent, purpose = 'chat', instanceConfig) => {
+      prepare: async (
+        env,
+        config,
+        assertCurrent,
+        purpose = 'chat',
+        _envToDelete,
+        instanceConfig
+      ) => {
         const auth = resolveAntigravityChatAuthConfig(config)
         const targetEnv = antigravityInstanceEnvironment(instanceHomePath, env)
         if (auth.method === 'gemini-api-key' && !envHasGeminiApiKey(targetEnv)) {

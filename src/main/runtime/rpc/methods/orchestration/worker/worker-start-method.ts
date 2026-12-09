@@ -1,7 +1,7 @@
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
-import type { RpcContext } from '../../../core'
+import { notShared, type RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
 import { startLocalWorker } from './start/local-worker-start'
@@ -10,6 +10,7 @@ import { withWorkerStartNext } from '../receipt-next'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
 import {
   assertHelperStartScope,
+  assertPeerWorkerPlacement,
   resolveWorkerStartRun,
   qualifyLiveWorkerFollowUp
 } from './start/admission/worker-start-authority'
@@ -35,10 +36,8 @@ import { prepareWorkerQuestionLink } from './start/worker-question-link'
 import { dispatchWorkerStartWithStage } from './start/worker-orchestration-stage-launch'
 import type { OrchestrationTarget } from '../../../../../../shared/bots/bot-orchestration'
 
-type WorkerStartContext = Pick<
-  RpcContext,
-  'runtime' | 'orchestrationMutation' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
->
+type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
+  Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
 
 export const ORCHESTRATION_WORKER_START_METHODS = [
   defineOrchestrationMethod({
@@ -58,7 +57,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
       }
     },
     requires: ['accounts'],
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: WorkerStartParams,
     handler: async (params, ctx) => startWorker(params, ctx)
   })
@@ -105,7 +104,12 @@ async function executeSingleWorkerStart(
   const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     prepared
   const db = runtime.getOrchestrationDb()
-  const { linkedParams, withLink } = prepareWorkerQuestionLink(db, params, coordinator)
+  const { linkedParams, withLink } = prepareWorkerQuestionLink(
+    db,
+    params,
+    coordinator,
+    followUp?.of
+  )
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
@@ -117,7 +121,8 @@ async function executeSingleWorkerStart(
       task: existingTask,
       taskDeps,
       orchestrationMutation,
-      callerSession: orchestrationCaller
+      callerSession: orchestrationCaller,
+      callerScope: ctx.callerScope
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
@@ -134,6 +139,7 @@ async function executeSingleWorkerStart(
     taskDeps,
     coordinator,
     callerSession: orchestrationCaller,
+    callerScope: ctx.callerScope,
     existingTask,
     orchestrationMutation,
     mode,
@@ -194,19 +200,17 @@ export async function prepareWorkerStart(
       { effectsApplied: false }
     )
   }
-  // A paired Orca's new-child nests under its own workspace, named by the parent it sends.
-  if (
-    orchestrationCaller?.kind === 'peer' &&
-    !followUp &&
-    !params.terminal &&
-    !params.crossStoreParent &&
-    /^(current|new-child)$/.test(placement)
-  ) {
+  if (params.botOwner && orchestrationCaller?.kind !== 'peer') {
     throw new OrchestrationError(
       'invalid_argument',
-      `--on requires an exact remote worktree selector or new-top-level: ${orchestrationCaller.peerRun.home_label} has no workspace on this server for --worktree ${placement}. No effects were applied.`,
+      'Only the paired Orca coordinating a Run stamps its agent owner on a worker workspace. No effects were applied.',
       { effectsApplied: false }
     )
+  }
+  // A paired Orca's new-child nests under its own workspace, named by the parent it sends.
+  // A retry without --worktree may inherit the retried Dispatch's workspace below.
+  if (params.worktree !== undefined || !params.retryOf) {
+    assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
   }
   const db = runtime.getOrchestrationDb()
   const coordinator = resolveOrchestrationCaller(runtime, {
@@ -295,18 +299,12 @@ export async function prepareWorkerStart(
     followUp = { ...followUp, reopen, retainedChat, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
-    params = withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    if (params.worktree === undefined && params.retryOf) {
+      assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
+    }
   }
-  return {
-    params,
-    followUp,
-    coordinator,
-    bindRun,
-    helperCreator,
-    taskDeps,
-    existingTask,
-    withRun
-  }
+  return { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun }
 }
 
 function warnItemNote(error: unknown): void {

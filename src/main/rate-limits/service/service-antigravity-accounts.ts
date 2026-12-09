@@ -1,5 +1,7 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
+import { AntigravityDisplayNameTracker } from '../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
 import type {
+  AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState
@@ -9,23 +11,14 @@ import {
   type AntigravityUsageLoginToken
 } from '../../antigravity/native-account-usage-reading'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
-import {
-  fetchAntigravityReadingForTarget,
-  sameAntigravityAccountList,
-  stampAttributedAntigravityReading
-} from './antigravity-reading-fetch'
+import * as readingFetch from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import {
-  attributeAntigravityAccountReading,
-  readAntigravityAccountSnapshotForTarget,
-  reconcileAntigravityInstancesRecord,
-  refreshAntigravityInstancesInHost,
-  runAntigravityInstanceUsageFetch,
-  syncAntigravityAccountsSnapshotInHost
-} from './antigravity-instances-usage'
-import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
+  reconcileHostAntigravityInstances,
+  refreshHostAntigravityInstances
+} from './service-antigravity-instances-helper'
 
 type AntigravityAccountRead = {
   target: RateLimitRuntimeTarget
@@ -33,6 +26,8 @@ type AntigravityAccountRead = {
 }
 
 export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceFetchPolicy {
+  private readonly displayNames = new AntigravityDisplayNameTracker()
+
   protected abstract fetchAntigravityOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
@@ -40,8 +35,31 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
 
   setAntigravityAccountUsageRecorder(recorder: AntigravityAccountUsageRecorder | null): void {
     this.antigravityAccountUsageRecorder = recorder
-    if (recorder) {
-      void this.syncAntigravityAccountsSnapshot().catch(() => {})
+    void (recorder && this.syncAntigravityAccountsSnapshot().catch(() => {}))
+  }
+
+  private pendingAntigravitySnapshot(enabled = this.isProviderUsageEnabled('antigravity')) {
+    return enabled
+      ? readingFetch.withSwitchProvenance(
+          this.withFetchingStatus(null, 'antigravity'),
+          this.state.antigravity
+        )
+      : providerDisabledUsageSnapshot('antigravity')
+  }
+
+  private publishReconciledAccounts(
+    accounts: AntigravityAccountUsage[],
+    targetKey: string,
+    nameGeneration: number,
+    push = true
+  ): void {
+    const next = this.displayNames.reconcile(accounts, targetKey, nameGeneration)
+    const changed = push && !readingFetch.sameAntigravityAccountList(this.antigravityAccounts, next)
+    if (!push || changed) {
+      this.antigravityAccounts = next
+    }
+    if (changed) {
+      this.pushToRenderer()
     }
   }
 
@@ -50,33 +68,66 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     changedTarget?: { runtime: 'host' | 'wsl'; wslDistro?: string | null },
     options?: { refreshIfActiveChanged?: boolean }
   ): Promise<void> {
+    const recorder = this.antigravityAccountUsageRecorder
     const target = this.antigravityFetchTarget
-    if (changedTarget && !antigravityTargetMatchesFetchTarget(target, changedTarget)) {
+    if (
+      !recorder ||
+      (changedTarget && !antigravityTargetMatchesFetchTarget(target, changedTarget))
+    ) {
       return
     }
     const targetKey = localAccountRuntimeTargetKey(target)
     const snapshotGeneration = this.antigravitySnapshotGeneration
-    const previousActiveId =
-      this.state.antigravity?.usageMetadata?.account?.id ??
-      this.antigravityAccounts.find((account) => account.active)?.accountId ??
-      null
-    await syncAntigravityAccountsSnapshotInHost({
-      target,
-      recorder: this.antigravityAccountUsageRecorder,
-      previousActiveId,
-      currentAccounts: this.antigravityAccounts,
-      refreshIfActiveChanged: options?.refreshIfActiveChanged,
-      isCurrentSnapshot: () =>
-        snapshotGeneration === this.antigravitySnapshotGeneration &&
-        localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey,
-      sameList: sameAntigravityAccountList,
-      onActiveChanged: (outgoingAccountId) =>
-        this.refreshForAntigravityAccountChange(target, { outgoingAccountId }),
-      onAccountsChanged: (accounts) => {
-        this.antigravityAccounts = accounts
-        this.pushToRenderer()
+    const nameGeneration = this.displayNames.capture()
+    try {
+      const previousActiveId =
+        this.state.antigravity?.usageMetadata?.account?.id ??
+        this.antigravityAccounts.find((account) => account.active)?.accountId ??
+        null
+      const snapshot = await recorder.readSnapshot(target)
+      if (
+        snapshotGeneration !== this.antigravitySnapshotGeneration ||
+        localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
+      ) {
+        return
       }
-    })
+      if (
+        options?.refreshIfActiveChanged &&
+        previousActiveId &&
+        snapshot.login?.accountId &&
+        snapshot.login.accountId !== previousActiveId
+      ) {
+        await this.refreshForAntigravityAccountChange(target, {
+          outgoingAccountId: previousActiveId
+        })
+        return
+      }
+      this.publishReconciledAccounts(snapshot.accounts, targetKey, nameGeneration)
+    } catch {
+      // Keep the last snapshot when a vault or stopped WSL target cannot be read quietly.
+    }
+  }
+
+  /** Updates one account's cached display name in place without probing native credentials. */
+  updateAntigravityAccountDisplayName(
+    changedTarget: { runtime: 'host' | 'wsl'; wslDistro?: string | null },
+    accountId: string,
+    displayName: string | null
+  ): void {
+    if (!antigravityTargetMatchesFetchTarget(this.antigravityFetchTarget, changedTarget)) {
+      return
+    }
+    const targetKey = localAccountRuntimeTargetKey(this.antigravityFetchTarget)
+    const next = this.displayNames.apply(
+      this.antigravityAccounts,
+      targetKey,
+      accountId,
+      displayName
+    )
+    if (next !== this.antigravityAccounts) {
+      this.antigravityAccounts = next
+      this.pushToRenderer()
+    }
   }
 
   /** Clears stale active bars synchronously, seeds outgoing cache, and triggers a fresh read. */
@@ -91,8 +142,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const targetKey = localAccountRuntimeTargetKey(target)
     const recorder = this.antigravityAccountUsageRecorder
     const previous = this.state.antigravity
-    const outgoingId = options?.outgoingAccountId ?? previous?.usageMetadata?.account?.id ?? null
-    const stampedId = previous?.usageMetadata?.account?.id
+    const outgoingId =
+      options?.outgoingAccountId !== undefined
+        ? options.outgoingAccountId
+        : (previous?.usageMetadata?.account?.id ?? null)
     // Clear outgoing active usage synchronously before awaiting cache I/O so old meters never show under the new account.
     this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
@@ -101,47 +154,24 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const snapshotGeneration = this.antigravitySnapshotGeneration
     this.activeFailureStreakByProvider.antigravity = 0
     this.providerUsageGate.clearSuspendedReading('antigravity')
-    const enabledAtStart = this.isProviderUsageEnabled('antigravity')
-    this.updateState({
-      ...this.state,
-      antigravity: enabledAtStart
-        ? this.withFetchingStatus(null, 'antigravity')
-        : providerDisabledUsageSnapshot('antigravity')
-    })
+    this.updateState({ ...this.state, antigravity: this.pendingAntigravitySnapshot() })
     const stillOwnsTarget = (): boolean =>
       generation === this.antigravityFetchGeneration &&
       snapshotGeneration === this.antigravitySnapshotGeneration &&
       localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
-    if (recorder && outgoingId && previous?.status === 'ok' && stampedId === outgoingId) {
-      try {
-        await recorder.seedCachedUsage(target, outgoingId, previous)
-      } catch {
-        // Caching is best-effort; still refresh for the new account.
-      }
-    }
-    if (!stillOwnsTarget()) {
-      return this.getState()
-    }
     if (recorder) {
-      let snapshot: Awaited<ReturnType<typeof recorder.readSnapshot>> | null = null
-      try {
-        snapshot = await recorder.readSnapshot(target)
-      } catch {
-        snapshot = null
-      }
+      const nameGen = this.displayNames.capture()
+      const opts = { recorder, target, outgoingId, previous, stillOwnsTarget }
+      const switched = await readingFetch.seedAndReadAntigravitySwitchSnapshot(opts)
       if (!stillOwnsTarget()) {
         return this.getState()
       }
-      if (snapshot && !sameAntigravityAccountList(this.antigravityAccounts, snapshot.accounts)) {
-        this.antigravityAccounts = snapshot.accounts
-        this.pushToRenderer()
+      if (switched) {
+        this.publishReconciledAccounts(switched, targetKey, nameGen)
       }
     }
     if (!this.isProviderUsageEnabled('antigravity')) {
-      this.updateState({
-        ...this.state,
-        antigravity: providerDisabledUsageSnapshot('antigravity')
-      })
+      this.updateState({ ...this.state, antigravity: providerDisabledUsageSnapshot('antigravity') })
       return this.getState()
     }
     const fetchPromise = this.fetchAntigravityOnly({ force: true })
@@ -192,7 +222,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       ...this.state,
       antigravity: this.withFetchingStatus(previousAntigravity, 'antigravity')
     })
-    const rawAntigravity = await fetchAntigravityReadingForTarget({
+    const rawAntigravity = await readingFetch.fetchAntigravityReadingForTarget({
       signal: antigravitySignal,
       target,
       targetKey,
@@ -219,21 +249,33 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     })
   }
 
+  private isAntigravityTargetCurrent(generation: number, targetKey: string): boolean {
+    return (
+      generation === this.antigravityFetchGeneration &&
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
+    )
+  }
+
   protected async beginAntigravityAccountRead(
     target: RateLimitRuntimeTarget,
     generation: number
   ): Promise<AntigravityAccountRead | null> {
+    const recorder = this.antigravityAccountUsageRecorder
+    if (!recorder) {
+      return null
+    }
     const targetKey = localAccountRuntimeTargetKey(target)
-    return readAntigravityAccountSnapshotForTarget({
-      target,
-      recorder: this.antigravityAccountUsageRecorder,
-      isCurrentTarget: () =>
-        generation === this.antigravityFetchGeneration &&
-        localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey,
-      applyAccounts: (accounts) => {
-        this.antigravityAccounts = accounts
+    const nameGeneration = this.displayNames.capture()
+    try {
+      const snapshot = await recorder.readSnapshot(target)
+      if (!this.isAntigravityTargetCurrent(generation, targetKey)) {
+        return null
       }
-    })
+      this.publishReconciledAccounts(snapshot.accounts, targetKey, nameGeneration, false)
+      return { target, login: snapshot.login }
+    } catch {
+      return null
+    }
   }
 
   protected async attributeAntigravityReading(
@@ -241,77 +283,36 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     generation: number,
     limits: ProviderRateLimits
   ): Promise<ProviderRateLimits | null> {
-    return attributeAntigravityAccountReading({
-      read,
-      limits,
-      recorder: this.antigravityAccountUsageRecorder,
-      isCurrentTarget: (target) =>
-        generation === this.antigravityFetchGeneration &&
-        localAccountRuntimeTargetKey(this.antigravityFetchTarget) ===
-          localAccountRuntimeTargetKey(target),
-      applyAccounts: (accounts) => {
-        this.antigravityAccounts = accounts
-      },
-      onSwitched: () => {
-        this.antigravityFetchGeneration += 1
-        this.updateState({ ...this.state, antigravity: null })
-        if (this.isProviderUsageEnabled('antigravity')) {
-          this.antigravityFetchQueued = { force: true }
-        }
-      },
-      stamp: stampAttributedAntigravityReading
-    })
-  }
-
-  /** Probes one configured Antigravity instance inside its own isolated sandbox without affecting the host login. */
-  async refreshAntigravityInstance(instanceId: string): Promise<RateLimitState> {
-    await refreshAntigravityInstancesInHost({
-      instanceId,
-      resolver: this.antigravityInstancesResolver,
-      fetchOne: (cfg, dir) => this.fetchOneAntigravityInstance(cfg, dir)
-    })
-    return this.getState()
-  }
-
-  /** Concurrently probes all enabled Antigravity instances inside isolated sandboxes. */
-  async refreshAntigravityInstances(): Promise<RateLimitState> {
-    await refreshAntigravityInstancesInHost({
-      resolver: this.antigravityInstancesResolver,
-      fetchOne: (cfg, dir) => this.fetchOneAntigravityInstance(cfg, dir)
-    })
-    return this.getState()
-  }
-
-  reconcileAntigravityInstances(): void {
-    const resolved = this.antigravityInstancesResolver?.()
-    if (!resolved) {
-      return
+    const recorder = this.antigravityAccountUsageRecorder
+    if (!read || !recorder) {
+      return limits
     }
-    this.antigravityInstances = reconcileAntigravityInstancesRecord(
-      this.antigravityInstances,
-      resolved.instances,
-      this.antigravityInstanceAbortControllers,
-      this.antigravityInstanceFetchGenerations
-    )
-    this.pushToRenderer()
+    const nameGeneration = this.displayNames.capture()
+    const finish = await recorder.finish(read.target, read.login, limits).catch(() => null)
+    const targetKey = localAccountRuntimeTargetKey(read.target)
+    if (!this.isAntigravityTargetCurrent(generation, targetKey)) {
+      return null
+    }
+    if (!finish) {
+      return limits
+    }
+    this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, false)
+    if (finish.switched) {
+      this.antigravityFetchGeneration += 1
+      const enabled = this.isProviderUsageEnabled('antigravity')
+      this.updateState({ ...this.state, antigravity: this.pendingAntigravitySnapshot(enabled) })
+      if (enabled) {
+        this.antigravityFetchQueued = { force: true }
+      }
+      return null
+    }
+    return finish.account
+      ? readingFetch.stampAttributedAntigravityReading(limits, read.target, finish.account)
+      : limits
   }
 
-  protected async fetchOneAntigravityInstance(
-    instanceConfig: AntigravityInstanceConfig,
-    stateDirectory: string
-  ): Promise<void> {
-    await runAntigravityInstanceUsageFetch({
-      instanceConfig,
-      stateDirectory,
-      abortControllers: this.antigravityInstanceAbortControllers,
-      generations: this.antigravityInstanceFetchGenerations,
-      getPrevious: (id) => this.antigravityInstances[id],
-      isCurrentInstance: (id) => Boolean(this.antigravityInstancesResolver?.()?.instances[id]),
-      applyUsage: (id, usage) => {
-        this.antigravityInstances = { ...this.antigravityInstances, [id]: usage }
-        this.pushToRenderer()
-      },
-      networkProxySettings: this.networkProxySettingsResolver?.()
-    })
-  }
+  refreshAntigravityInstance = (instanceId: string) => this.refreshAntigravityInstances(instanceId)
+  refreshAntigravityInstances = (instanceId?: string): Promise<RateLimitState> =>
+    refreshHostAntigravityInstances(this as never, instanceId).then(() => this.getState())
+  reconcileAntigravityInstances = (): void => reconcileHostAntigravityInstances(this as never)
 }

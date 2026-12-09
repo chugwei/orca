@@ -16,6 +16,7 @@ export async function prepareAcpListingAccount(
   env: Readonly<Record<string, string>>,
   antigravityChatAuth: AntigravityChatAuthConfig | undefined,
   assertCurrent: () => void,
+  envToDelete?: readonly string[],
   antigravityInstanceConfig?: AntigravityInstanceConfig
 ): Promise<void> {
   // Saved accounts in one home (agy's): a listing reads the selected account's models too.
@@ -23,7 +24,14 @@ export async function prepareAcpListingAccount(
     return
   }
   await spec.account
-    .prepare?.(env, antigravityChatAuth, assertCurrent, 'listing', antigravityInstanceConfig)
+    .prepare?.(
+      env,
+      antigravityChatAuth,
+      assertCurrent,
+      'listing',
+      envToDelete,
+      antigravityInstanceConfig
+    )
     .catch((error: unknown) => {
       if (error instanceof AcpListingRefused) {
         throw error
@@ -37,15 +45,18 @@ export async function prepareAcpListingAccount(
  *  that starts meanwhile aborts the returned signal and fails `check`, so nothing spawns after it;
  *  the caller leaves the gate once its process is done. */
 export async function enterAcpListingAccount(
-  spec: Pick<AcpLaunchSpec, 'account' | 'launchGate' | 'launchAccount'>,
-  env: Readonly<Record<string, string>>,
-  antigravityChatAuth: AntigravityChatAuthConfig | undefined,
+  launch: {
+    spec: Pick<AcpLaunchSpec, 'account' | 'launchGate' | 'launchAccount'>
+    env: Readonly<Record<string, string>>
+    envToDelete?: readonly string[]
+    antigravityChatAuth?: AntigravityChatAuthConfig
+  },
   signal: AbortSignal,
   check: () => void,
   accountHome: AgentSessionAccountHome,
   antigravityInstanceConfig?: AntigravityInstanceConfig
 ) {
-  const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
+  const gate = await enterAcpListingGate(launch.spec.launchGate, signal, accountHome)
   const gated = gate.signal ?? signal
   const current = () => {
     gated.throwIfAborted()
@@ -53,10 +64,11 @@ export async function enterAcpListingAccount(
   }
   try {
     await prepareAcpListingAccount(
-      spec,
-      env,
-      antigravityChatAuth,
+      launch.spec,
+      launch.env,
+      launch.antigravityChatAuth,
       current,
+      launch.envToDelete,
       antigravityInstanceConfig
     )
     current()
