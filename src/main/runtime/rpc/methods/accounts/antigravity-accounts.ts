@@ -310,8 +310,12 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityChatApiKeySave',
     ...notShared('accounts-admin'),
     params: paramsSchema.AntigravityChatApiKeySaveParams,
-    handler: ({ apiKey }, ctx) =>
-      applyApiKeyChange(ctx.runtime, () => chatApiKey.storeAntigravityChatApiKey(apiKey), true)
+    handler: ({ apiKey, apiKeyRef }, ctx) =>
+      applyApiKeyChange(
+        ctx.runtime,
+        () => chatApiKey.storeAntigravityChatApiKey(apiKey, apiKeyRef),
+        true
+      )
   }),
   defineMethod({
     name: 'accounts.antigravityChatApiKeyClear',

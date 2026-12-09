@@ -41,7 +41,12 @@ export function bindAcpModelCatalogProbe<
       const wrap = signedOutAsUnavailable(dialect, answerSignIn)
       return {
         ...resolved,
-        run: (...a: Parameters<typeof resolved.run>) => resolved.run(...a).catch(wrap)
+        run: (
+          signal?: AbortSignal,
+          operation?: StructuredAgentResolutionOperation,
+          selectedModels?: readonly string[],
+          publish?: AgentModelCatalogProgress
+        ) => resolved.run(signal, operation, selectedModels, publish).catch(wrap)
       }
     }
   })

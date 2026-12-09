@@ -197,7 +197,9 @@ function HarnessSwitcherBody({
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
     const picked = choices ? switchOptionsFromChoices(choices) : undefined
     const pickedInstanceId =
-      agent === 'antigravity' ? toOptionalAntigravityInstanceId(draft?.harnessInstanceId) : undefined
+      agent === 'antigravity'
+        ? toOptionalAntigravityInstanceId(draft?.harnessInstanceId)
+        : undefined
     const sameTarget =
       agent === activeAgent &&
       (agent !== 'antigravity' ||

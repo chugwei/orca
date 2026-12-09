@@ -18,7 +18,7 @@ import { hasKnownProvenanceChange } from './service-result-policy'
 import {
   reconcileHostAntigravityInstances,
   refreshHostAntigravityInstances
-} from './service-antigravity-instances-helper'
+} from './service-antigravity-instances-refresh'
 
 type AntigravityAccountRead = {
   target: RateLimitRuntimeTarget
@@ -284,7 +284,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     limits: ProviderRateLimits
   ): Promise<ProviderRateLimits | null> {
     const recorder = this.antigravityAccountUsageRecorder
-    if (!read || !recorder) {
+    if (!read || !read.login || !recorder) {
       return limits
     }
     const nameGeneration = this.displayNames.capture()

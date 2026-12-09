@@ -76,7 +76,7 @@ export async function identifyUnmatchedAntigravityLogin(
     login: AntigravityNativeCredential,
     accounts: readonly StoredAntigravityAccount[],
     matcher: (account: StoredAntigravityAccount, login: AntigravityNativeCredential) => boolean
-  ) => Promise<AntigravityNativeCredential>,
+  ) => Promise<AntigravityNativeCredential | null>,
   readVault: () => Promise<AntigravityAccountVault>
 ): Promise<{
   vault: AntigravityAccountVault

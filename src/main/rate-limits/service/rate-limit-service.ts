@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { readAccountStreamUsageSnapshot } from './rate-limit-state-snapshot'
-import { abortHostAntigravityInstances } from './service-antigravity-instances-helper'
+import { abortHostAntigravityInstances } from './service-antigravity-instances-refresh'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import { bindRateLimitWindowListeners } from './service-window-lifecycle'
 import {

@@ -173,6 +173,6 @@ describe('RelayReconnectController offline backoff', () => {
     vi.advanceTimersByTime(20_000)
     reconnect.registerFailure(new RelayOuterError(1006))
     // Stability exceeded 30s so failureCount reset to 0 -> first failure stays at base <= 500ms, not escalated.
-    expect(reconnect.getFailureCount()).toBe(1)
+    expect(reconnect.failureCount.current()).toBe(1)
   })
 })

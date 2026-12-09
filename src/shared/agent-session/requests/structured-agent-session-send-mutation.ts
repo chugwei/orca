@@ -30,6 +30,7 @@ export type StructuredAgentSessionTargetSelection = {
   agent: StructuredAgentId
   options?: Readonly<Record<string, string>>
   permissionMode?: string
+  harnessInstanceId?: string
 }
 
 export type StructuredAgentSessionSendMutation = StructuredAgentSessionSendControl & {

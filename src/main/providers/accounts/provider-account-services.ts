@@ -22,6 +22,7 @@ import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import { resolveProviderUsagePolicy } from './provider-usage-policy'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 
 export type ProviderAccountServices = {
   rateLimits: RateLimitService

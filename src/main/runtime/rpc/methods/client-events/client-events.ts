@@ -37,6 +37,7 @@ import {
   type SequencedClientEvent
 } from './client-event-journal'
 import type { BotNeedsYouCounts } from '../../../../../shared/bots/bot-change-scope'
+import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { needsLegacyBotCounts } from '../bots-list-facts'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
@@ -79,7 +80,14 @@ export const CLIENT_EVENT_METHODS = [
         tracker?.dispose()
         return
       }
-      const deliver = tracker ? tracker.orderedClientEvents(emit) : emit
+      const orderedEmit = tracker ? tracker.orderedClientEvents(emit) : null
+      const deliver = (event: RuntimeClientEvent & { seq?: number }): void => {
+        if (orderedEmit) {
+          orderedEmit(event)
+        } else {
+          emit(event)
+        }
+      }
       // The lists this caller's own tabs are: a teammate's in their agent's Home, else the host's.
       const tabLists = (list: string) =>
         callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)

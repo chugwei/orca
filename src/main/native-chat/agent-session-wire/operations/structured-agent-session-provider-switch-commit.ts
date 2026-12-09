@@ -86,6 +86,17 @@ export async function sessionOwesWorkForProviderSwitch(
   })
 }
 
+export function isSameProviderSwitchTarget(
+  target: { agent: StructuredAgentId; harnessInstanceId?: string },
+  record: AgentSessionRecord
+): boolean {
+  return (
+    target.agent === record.provider &&
+    (target.agent !== 'antigravity' ||
+      (target.harnessInstanceId ?? '') === (record.harnessInstanceId ?? ''))
+  )
+}
+
 export async function commitProviderSwitchOnRecord(
   context: ProviderSwitchHostContext,
   sessionId: string,
@@ -142,7 +153,9 @@ export async function commitProviderSwitchOnRecord(
             divider: {
               fromAgent: record.provider,
               toAgent: target.provider,
-              ...(target.harnessInstanceId ? { toHarnessInstanceId: target.harnessInstanceId } : {}),
+              ...(target.harnessInstanceId
+                ? { toHarnessInstanceId: target.harnessInstanceId }
+                : {}),
               ...(model ? { toModel: model } : {})
             }
           }

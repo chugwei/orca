@@ -22,6 +22,8 @@ describe('CLIENT_EVENT_METHODS incremental cursor replay', () => {
     const cleanups = new Map<string, () => void>()
     const runtime = {
       getRuntimeId: () => 'host-1',
+      bots: { list: () => [] },
+      clientEventHeard: () => true,
       onClientEvent: (listener: (event: RuntimeClientEvent) => void) => {
         listeners.add(listener)
         return () => listeners.delete(listener)

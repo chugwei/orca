@@ -21,6 +21,7 @@ import {
   commitProviderSwitchOnRecord,
   type createHostProviderSwitchHooks,
   hostSupportsTargetAgent,
+  isSameProviderSwitchTarget,
   sessionOwesWorkForProviderSwitch,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
@@ -213,7 +214,7 @@ export function createHostSwitchHandoverHooks(
         input.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       const session = target && released ? input.sessions.get(sessionId) : undefined
       let record = session ? input.deps.store.getRecord(sessionId) : null
-      if (!target || !session || !record || target.agent === record.provider) {
+      if (!target || !session || !record || isSameProviderSwitchTarget(target, record)) {
         return 'ready'
       }
       const ctx = getContext()
@@ -225,7 +226,7 @@ export function createHostSwitchHandoverHooks(
           return 'continue'
         }
         record = ctx.deps.store.getRecord(sessionId)
-        if (!record || target.agent === record.provider) {
+        if (!record || isSameProviderSwitchTarget(target, record)) {
           return 'ready'
         }
       }
@@ -244,7 +245,7 @@ export function createHostSwitchHandoverHooks(
         target.permissionMode,
         record.permissionMode
       )
-      const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}`
+      const flightKey = `${sessionId}:${target.agent}:${target.harnessInstanceId ?? ''}:${mode ?? ''}`
       const existing = lookups.get(sessionId)
       if (
         existing?.session !== session ||
@@ -276,7 +277,7 @@ export function createHostSwitchHandoverHooks(
       ) {
         return 'stop'
       }
-      if (target.agent === latest.provider) {
+      if (isSameProviderSwitchTarget(target, latest)) {
         lookups.delete(sessionId)
         return 'ready'
       }
@@ -288,6 +289,7 @@ export function createHostSwitchHandoverHooks(
       lookups.delete(sessionId)
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
+        ...(target.harnessInstanceId ? { harnessInstanceId: target.harnessInstanceId } : {}),
         accountHome: existing.accountHome,
         options: filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options),
         permissionMode: queuedPickPermissionMode(

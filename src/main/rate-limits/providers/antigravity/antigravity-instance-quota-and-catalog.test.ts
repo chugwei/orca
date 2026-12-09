@@ -32,6 +32,7 @@ function testTempBase(): string {
 }
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await Promise.all(tempRoots.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -39,6 +40,9 @@ describe('antigravity instance quota probing and model catalog isolation', () =>
   it('probes instance usage inside isolated GEMINI_HOME, sets Neon flag, and syncs refreshed token', async () => {
     const stateDir = await mkdtemp(join(testTempBase(), 'orca-agy-quota-'))
     tempRoots.push(stateDir)
+    vi.stubEnv('TEMP', stateDir)
+    vi.stubEnv('TMP', stateDir)
+    vi.stubEnv('TMPDIR', stateDir)
     const homePath = antigravityInstanceHomePath(stateDir, 'neon')
     const creds = JSON.stringify({
       auth_method: 'oauth-personal',

@@ -32,7 +32,7 @@ import {
   createRefreshTracker,
   scheduleInstanceVaultSync,
   sharedLaunchAccountKey
-} from '../../../antigravity/antigravity-instance-spawn-helpers'
+} from '../../../antigravity/antigravity-instance-spawn-prep'
 
 type SpawnSlot = {
   lane: AcpStructuredLane | null

@@ -83,7 +83,11 @@ export function harnessSwitcherValue(
     return undefined
   }
   const instanceId =
-    agent === 'antigravity' ? (picked ? picked.harnessInstanceId : (activeInstanceId ?? undefined)) : undefined
+    agent === 'antigravity'
+      ? picked
+        ? picked.harnessInstanceId
+        : (activeInstanceId ?? undefined)
+      : undefined
   return {
     agent,
     surface: 'chat',

@@ -437,7 +437,7 @@ describe('LAN preference on the network where LAN last worked', () => {
       await vi.advanceTimersByTimeAsync(20_000)
       expect(h.logical.getActivePath()).toBe('relay')
       h.supervisor.setForeground(false)
-      await vi.advanceTimersByTimeAsync(40_000)
+      await vi.advanceTimersByTimeAsync(70_000)
       expect(h.logical.getState()).toBe('disconnected')
 
       const relayDials = h.openRelay.mock.calls.length

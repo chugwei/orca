@@ -79,6 +79,7 @@ const card = lazyZodSchema(() =>
     targetSelection: z
       .object({
         agent: z.string(),
+        harnessInstanceId: z.string().optional(),
         options: z.record(z.string(), z.string()).optional(),
         permissionMode: z.string().optional()
       })
