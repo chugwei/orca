@@ -171,9 +171,13 @@ export function createBotTurnContext(
         entry.botId,
         entry.orchestrationKey
       )
-      const text = [rules, ...home.updates, skillsNow?.text, orchNow?.text, unanswered?.text].filter(
-        Boolean
-      )
+      const text = [
+        rules,
+        ...home.updates,
+        skillsNow?.text,
+        orchNow?.text,
+        unanswered?.text
+      ].filter(Boolean)
       const taken = withNoteGiven(unanswered, () =>
         update(sessionId, {
           ...home.given(),
