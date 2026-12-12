@@ -38,8 +38,9 @@ export function buildDefaultSettings(args: {
   notifications: NotificationSettings
   voice: VoiceSettings
 }): GlobalSettings {
+  const { primarySelectionDefaultedForLinux, ...directArgs } = args
   return {
-    workspaceDir: args.workspaceDir,
+    ...directArgs,
     worktreeVisibilityDefaults: { external: 'hide' },
     workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules(),
     nestWorkspaces: true,
@@ -64,28 +65,23 @@ export function buildDefaultSettings(args: {
     uiLanguage: UI_LANGUAGE_SYSTEM,
     uiLanguagePortugueseMigrationApplied: true,
     appIcon: DEFAULT_APP_ICON_ID,
-    appFontFamily: args.appFontFamily,
     editorAutoSave: false,
     editorFormatOnSave: false,
     editorInsertFinalNewline: false,
     editorEndOfLine: 'auto',
-    editorAutoSaveDelayMs: args.editorAutoSaveDelayMs,
     editorMinimapEnabled: false,
     editorInlineBlame: false,
     // Why empty: the editor keeps following the terminal font unless the user opts in.
     editorFontFamily: '',
     editorWordWrap: true,
+    editorRemoteJsonSchemas: true,
     richMarkdownSpellcheckEnabled: true,
     markdownDefaultViewMode: 'rich',
     markdownReviewToolsEnabled: true,
-    primarySelectionMiddleClickPaste: args.primarySelectionMiddleClickPaste,
-    primarySelectionMiddleClickPasteDefaultedForLinux: args.primarySelectionDefaultedForLinux,
+    primarySelectionMiddleClickPasteDefaultedForLinux: primarySelectionDefaultedForLinux,
     primarySelectionMiddleClickPasteDefaultedForTerminalDefaults:
       args.primarySelectionMiddleClickPaste,
     terminalFontSize: 14,
-    terminalFontFamily: args.terminalFontFamily,
-    terminalFontWeight: args.terminalFontWeight,
-    terminalFontWeightWindowsRegular: args.terminalFontWeightWindowsRegular,
     terminalFontWeightBold: DEFAULT_TERMINAL_FONT_WEIGHT_BOLD,
     terminalLineHeight: 1,
     terminalScrollSensitivity: 1.15,
@@ -110,12 +106,10 @@ export function buildDefaultSettings(args: {
     claudeCodeThemeSync: false,
     terminalCustomThemes: [],
     terminalDividerColorLight: '#d4d4d8',
-    terminalInactivePaneOpacity: args.terminalInactivePaneOpacity,
     terminalActivePaneOpacity: 1,
     terminalPaneOpacityTransitionMs: 140,
     terminalDividerThicknessPx: 3,
     // Why: Windows paste-on-right-click matches native convention; macOS/Linux keep right-click for the context menu.
-    terminalRightClickToPaste: args.terminalRightClickToPaste,
     terminalRightClickToPasteDefaultedForPlatform: true,
     terminalWindowsShell: 'powershell.exe',
     terminalDefaultShell: '',
@@ -212,7 +206,6 @@ export function buildDefaultSettings(args: {
     floatingTerminalTrustedCwds: [],
     floatingTerminalCwdMigratedToAppWorkspace: true,
     floatingTerminalTriggerLocation: 'floating-button',
-    notifications: args.notifications,
     diffDefaultView: 'inline',
     diffGuessFileEncoding: true,
     diffFileEncoding: 'utf8',
@@ -312,12 +305,13 @@ export function buildDefaultSettings(args: {
     compactWorktreeCards: false,
     // Why: local desktop stays the default until the user picks a saved runtime environment.
     activeRuntimeEnvironmentId: null,
+    // Why: null keeps Automatic host selection (follow active workspace) until the user pins a default host.
+    defaultWorktreeHostId: null,
     // Why: hydrate a stable empty shape so renderer optional-chained reads never hit undefined.
     githubProjects: { pinned: [], recent: [], lastViewByProject: {}, activeProject: null },
     // Why: keep agent/model maps empty so first use follows the default agent's model, not a frozen stale choice.
     commitMessageAi: getDefaultCommitMessageAiSettings(),
     sourceControlAi: getDefaultSourceControlAiSettings(),
-    voice: args.voice,
     voiceDictationModeDefaultedToAuto: true
   }
 }

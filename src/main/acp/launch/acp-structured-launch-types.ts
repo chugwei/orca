@@ -4,10 +4,10 @@ import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/a
 import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type * as contract from './acp-launch-contract'
-import type { AcpInstructionsLaunchFields } from './acp-visuals-instructions'
+import type { AcpVisualsLaunchFields } from './acp-visuals-instructions'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
-  AcpInstructionsLaunchFields &
+  AcpVisualsLaunchFields &
   contract.AcpSessionStoreLaunchFields & {
     spec: contract.AcpLaunchSpec
     antigravityChatAuth?: AntigravityChatAuthConfig

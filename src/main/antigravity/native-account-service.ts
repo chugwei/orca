@@ -69,6 +69,9 @@ export class AntigravityAccountService {
   /** Resolves once every account operation queued before it has finished. */
   readonly settled = (): Promise<void> => this.serialize(async () => {}, false)
 
+  // A second quota read can make an automatic selection appear busy before it commits.
+  readonly serializeAutomaticSwitch = createVaultMutationLock()
+
   readonly automaticSelectionIdle = () =>
     Boolean(this.backend.automaticSelection) &&
     !this.logins.briefAccessFailed &&

@@ -221,6 +221,8 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshClaudeForTarget: () => refresh(['claude']),
     fetchInactiveClaudeAccounts: refreshInactive,
     fetchInactiveCodexAccounts: refreshInactive,
+    // Why: the server's antigravity refresh runs the inactive pass; a menu open must not force a refresh.
+    fetchInactiveAntigravityAccounts: async () => {},
     refreshGrok: () => readRateLimits(true, 'grok'),
     refreshKimi: () => readRateLimits(true, 'kimi'),
     refreshCursor: () => readRateLimits(true, 'cursor'),
@@ -228,7 +230,7 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
-    refreshAntigravity: () => readRateLimits(true),
+    refreshAntigravity: () => readRateLimits(true, 'antigravity'),
     refreshAntigravityInstance: async (instanceId: string) => {
       try {
         const usage = await callRuntimeResult<AntigravityInstanceUsage>(

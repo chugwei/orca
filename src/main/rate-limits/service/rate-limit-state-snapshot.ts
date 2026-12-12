@@ -5,6 +5,7 @@ import type {
   AntigravityAccountUsage,
   AntigravityInstanceUsage,
   InactiveAccountUsage,
+  InactiveAntigravityRead,
   RateLimitState
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { enrichAntigravityInstancesWithModels } from './antigravity-instances-usage'
@@ -24,6 +25,7 @@ export async function readAccountStreamUsageSnapshot(input: {
   inactiveClaudeAccounts: InactiveAccountUsage[]
   inactiveCodexAccounts: InactiveAccountUsage[]
   antigravityAccounts: AntigravityAccountUsage[]
+  inactiveAntigravityReads: InactiveAntigravityRead[]
   antigravityInstancesResolver?: () => {
     stateDirectory: string
     instances: Readonly<Record<string, AntigravityInstanceConfig>>
@@ -47,6 +49,7 @@ export async function readAccountStreamUsageSnapshot(input: {
       inactiveClaudeAccounts: input.inactiveClaudeAccounts,
       inactiveCodexAccounts: input.inactiveCodexAccounts,
       antigravityAccounts: input.antigravityAccounts,
+      inactiveAntigravityReads: input.inactiveAntigravityReads,
       antigravityInstances: enrichAntigravityInstancesWithModels(
         resolved?.stateDirectory,
         resolved?.instances,

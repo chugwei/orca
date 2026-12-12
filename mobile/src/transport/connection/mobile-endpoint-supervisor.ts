@@ -6,6 +6,7 @@ import {
   createPendingForegroundHedgeTracker,
   createSupervisorDirectReturnProbe,
   createSupervisorNudgeRouter,
+  trackForegroundHedge,
   type SupervisorOperationOwner
 } from './mobile-endpoint-direct-probe-wiring'
 import { RelayReconnectController } from '../relay/mobile-relay-reconnect-controller'
@@ -62,7 +63,7 @@ export class MobileEndpointSupervisor {
     relay: MobileRelayEndpoint,
     private readonly dependencies: MobileEndpointSupervisorDependencies
   ) {
-    this.hysteresis = new MobileEndpointHysteresis(dependencies.now())
+    this.hysteresis = new MobileEndpointHysteresis()
     this.pendingHedge = createPendingForegroundHedgeTracker(logical)
     this.logRelay = createRelayRecoveryLog(dependencies.now, dependencies.onLog)
     this.relayReconnect = new RelayReconnectController(
@@ -231,9 +232,8 @@ export class MobileEndpointSupervisor {
       this.directProbe.abort()
       return Promise.resolve()
     }
-    return this.recoverRelay(true, false, () =>
-      this.pendingHedge.isSuperseded(inboundBefore, resumeGeneration)
-    )
+    const hedge = trackForegroundHedge(this.logical, inboundBefore, resumeGeneration, this.logRelay)
+    return this.recoverRelay(true, false, hedge.superseded).finally(hedge.finish)
   }
 
   // forceReplacement bypasses live-direct guards; ownsRecovery books cooldown and retires stale sessions on failure.
@@ -266,6 +266,7 @@ export class MobileEndpointSupervisor {
     if (deferral) {
       this.pendingReplace ||= ownsRecovery
       this.logDeferral(deferral)
+      this.leaseRotation.rearmAfterCooldown(deferral, this.relayRotationPending)
       return
     }
     this.operationOwner = 'relay'
@@ -296,11 +297,10 @@ export class MobileEndpointSupervisor {
       if (forceReplacement && this.relayRotationPending && this.isActive()) {
         this.leaseRotation.armRetry(this.relayReconnect.retryDelayMs(5000))
       }
-      const [r, q] = [this.replaceQueuedBehindRecovery, this.recoveryQueuedBehindOperation]
       const replay =
         retryAfterOperation ||
-        (withdrewWithoutDial && r && this.pendingReplace) ||
-        (q &&
+        (withdrewWithoutDial && this.replaceQueuedBehindRecovery && this.pendingReplace) ||
+        (this.recoveryQueuedBehindOperation &&
           (withdrewWithoutDial || (forceReplacement && !ownsRecovery)) &&
           this.relayReconnect.needsRecovery(this.logical.getState()))
       this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false

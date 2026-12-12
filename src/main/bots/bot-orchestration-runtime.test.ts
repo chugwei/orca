@@ -211,6 +211,7 @@ describe('bot orchestration runtime integration', () => {
       undefined,
       undefined,
       () => 'Atlas',
+      undefined,
       () => currentOrch
     )
     turnContext.launched(
@@ -226,6 +227,7 @@ describe('bot orchestration runtime integration', () => {
         recorded: null,
         rebuilt: false
       },
+      false,
       undefined
     )
 

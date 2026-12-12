@@ -58,6 +58,7 @@ import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-window
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
 type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
+type PtyRefresh = OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
@@ -120,11 +121,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
       bindClaudeRateLimits: (home, accountId) =>
         this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
-      resolveAgentAccountHome: (agent, harnessInstanceId) =>
+      resolveAgentAccountHome: (agent, id) =>
         this.resolveStructuredAgentAccountHome(
           agent,
           'catalog',
-          harnessInstanceId ? { harnessInstanceId } : undefined
+          id ? { harnessInstanceId: id } : undefined
         ),
       ...(this.prepareCodexCatalogProbeHomeFn
         ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }
@@ -148,12 +149,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   private buildAutomaticSwitchRuntime() {
     const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
-    let agyHost = process.platform !== 'linux'
-    if (process.platform === 'linux') {
-      void isWslGuestProcessAsync().then((wsl) => {
-        agyHost = !wsl
-      })
-    }
+    let agyHost =
+      process.platform !== 'linux' ||
+      !(process.env.WSL_DISTRO_NAME?.trim() || process.env.WSL_INTEROP?.trim())
+    const agyHostReady =
+      process.platform === 'linux' && agyHost
+        ? isWslGuestProcessAsync().then((wsl) => (agyHost = !wsl))
+        : Promise.resolve(agyHost)
     const sources = usageLimitAccountSources({
       rateLimits: () => this.accounts.usageRateLimits(),
       settings,
@@ -187,6 +189,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     const adapters = createHostAutomaticSwitchAdapters({
       settings,
       isAgyHost: () => agyHost,
+      isAgyHostReady: () => agyHostReady,
       stateKey,
       launchAccountId: accountSources.launchAccountId,
       hostAccountSelection: (provider) => this.accounts.hostAccountSelection(provider),
@@ -221,12 +224,25 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
         codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
+        codexLaunchHome: () => {
+          try {
+            const codex = this.accounts.hostAccountSelection('codex')
+            return codex && 'runtimeHomeService' in codex
+              ? codex.runtimeHomeService.resolveHostCodexHomePathForLaunchReadOnly()
+              : undefined
+          } catch {
+            return undefined
+          }
+        },
+        readLiveTerminalScreenLines: (ptyId) =>
+          this.readHeadlessVisibleTerminalState(ptyId).then(
+            (state) => state?.lines ?? null,
+            () => null
+          ),
         isCodexPaneAccountsWarm,
         warmCodexPaneAccounts,
-        sleepingAgentSessionForPane: (worktreeId, paneKey) =>
-          this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
-            paneKey
-          ],
+        sleepingAgentSessionForPane: (id, key) =>
+          this.getWorkspaceSessionForWorktree(id)?.sleepingAgentSessionsByPaneKey?.[key],
         getAgentStatusRowsForPane: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
         getAgentStatusRowsForSessionId: (sessionId) =>
           agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),
@@ -268,12 +284,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   ): ReturnType<RuntimeWorkspaceCatalog['listResolvedWorktreeSnapshot']>
 
   protected abstract refreshPtyWorktreeRecordsFromController(
-    ...args: Parameters<
-      OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController['refreshPtyWorktreeRecordsFromController']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController['refreshPtyWorktreeRecordsFromController']
-  >
+    ...args: Parameters<PtyRefresh['refreshPtyWorktreeRecordsFromController']>
+  ): ReturnType<PtyRefresh['refreshPtyWorktreeRecordsFromController']>
 
   protected abstract isWorktreeTerminalSleepHeld(workspaceId: string): boolean
 
@@ -300,6 +312,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   abstract prepareStructuredAgentLaunchAccountHome(
     ...args: Parameters<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
   ): ReturnType<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
+  abstract prepareSelectedCodexHomeForChat(
+    ...args: Parameters<CreateSupport['prepareSelectedCodexHomeForChat']>
+  ): ReturnType<CreateSupport['prepareSelectedCodexHomeForChat']>
   abstract codexSystemDefaultHomeSelected(): boolean
   protected abstract assertStructuredChatAcquireAdmissible(
     record: AgentSessionRecord

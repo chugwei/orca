@@ -8,10 +8,11 @@ import type {
   RateLimitState,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
+import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import {
   type ActiveRateLimitProvider,
+  type AntigravityInstancesResolver,
   type InactiveCodexAccountInfo,
   type InternalRateLimitState,
   type CodexHomePathResolver,
@@ -112,6 +113,7 @@ export abstract class RateLimitServiceState {
   protected zcodeOnlyFetchQueued = false
   protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
+  protected isAntigravityCycleRunning = false
   protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
   protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []
@@ -182,12 +184,7 @@ export abstract class RateLimitServiceState {
   protected antigravityAccountUsageRecorder: AntigravityAccountUsageRecorder | null = null
   protected antigravityAccounts: AntigravityAccountUsage[] = []
   protected antigravityInstances: Record<string, AntigravityInstanceUsage> = {}
-  protected antigravityInstancesResolver:
-    | (() => {
-        instances: Record<string, AntigravityInstanceConfig>
-        stateDirectory: string
-      })
-    | null = null
+  protected antigravityInstancesResolver: AntigravityInstancesResolver | null = null
   protected antigravityInstanceAbortControllers = new Map<string, AbortController>()
   protected antigravityInstanceFetchGenerations = new Map<string, number>()
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
@@ -215,6 +212,14 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
+  protected inactiveAntigravityQueue: InactiveAntigravityQueueHost['state'] = {
+    inFlight: null,
+    forceQueued: false,
+    signInHolds: new Map(),
+    lastReadAt: new Map(),
+    readStatus: new Map(),
+    inFlightProbes: new Map()
+  }
   protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 

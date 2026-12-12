@@ -2,7 +2,10 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
-import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
+import {
+  agentLaunchSetupModelFilter,
+  agentLaunchSetupModelRows
+} from './agent-launch-setup-option-rows'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
@@ -65,34 +68,21 @@ export type AgentLaunchSetupPanelProps = {
   searchSlot?: HTMLElement | null
   /** Select mode: a column right of the models that takes effort and speed out of the footer. */
   effortSlot?: HTMLElement | null
+  effortDefault?: boolean
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
+  /** Switcher pane showing an agent other than the committed one: suppress ✓ until a model is picked. */
+  browsing?: boolean
+  /** Rail tabs and search agent rows only browse; empty settled catalogs offer a default row. */
+  browseOnTab?: boolean
 }
 
 const unframed = (pane: ReactNode) => pane
 
-export function AgentLaunchSetupPanel({
-  entry,
-  draft,
-  getDraft,
-  mode = 'launch',
-  disabled,
-  autoFocus = true,
-  terminalBlocked,
-  onDraftChange,
-  onUse,
-  onPickModel,
-  searchInputRef,
-  initialQuery = '',
-  search,
-  searchPlaceholder,
-  onSearchQueryChange,
-  children,
-  frame = unframed,
-  searchSlot,
-  effortSlot,
-  density = 'model'
-}: AgentLaunchSetupPanelProps) {
+export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
+  const { entry, draft, getDraft, disabled, search, browsing = false, mode = 'launch' } = props
+  const frame = props.frame ?? unframed
+  const density = props.density ?? 'model'
   const isSwitcher = density === 'switcher'
   const t = useTranslate()
   const footer = useRef<AgentLaunchSetupFooterHandle>(null)
@@ -102,10 +92,10 @@ export function AgentLaunchSetupPanel({
     enterPick.current = false
     return close
   }
-  const [modelQuery, setModelQuery] = useState(initialQuery)
+  const [modelQuery, setModelQuery] = useState(props.initialQuery ?? '')
   const updateModelQuery = (query: string) => {
     setModelQuery(query)
-    onSearchQueryChange?.(query)
+    props.onSearchQueryChange?.(query)
   }
   const { searching, results, agentResults, choices, choiceResults, startKey } =
     useAgentPickerSearch(search, modelQuery)
@@ -119,18 +109,18 @@ export function AgentLaunchSetupPanel({
   const editDraft = (edit: AgentPickerEdit) => {
     const current = getDraft()
     if (current) {
-      onDraftChange(applyAgentPickerEdit(activeEntry, current, edit), edit.kind)
+      props.onDraftChange(applyAgentPickerEdit(activeEntry, current, edit), edit.kind)
     }
   }
   const pickModel = (edit: AgentPickerEdit) => {
     const current = getDraft()
-    if (current && onPickModel) {
-      onPickModel(applyAgentPickerEdit(activeEntry, current, edit), takeEnterPick())
+    if (current && props.onPickModel) {
+      props.onPickModel(applyAgentPickerEdit(activeEntry, current, edit), takeEnterPick())
     } else {
       editDraft(edit)
     }
   }
-  const state = useAgentLaunchSetupState(activeEntry, draft, disabled, !isSwitcher)
+  const state = useAgentLaunchSetupState(activeEntry, draft, disabled, props.effortDefault ?? true)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
   useDemandSetupModelEfforts(activeEntry, currentModel)
@@ -157,23 +147,27 @@ export function AgentLaunchSetupPanel({
   )
   const handleUse = (surface: AgentPickerSurface) => {
     const current = getDraft()
-    return current ? onUse({ ...acceptAgentPickerArguments(entry, current), surface }) : false
+    return current ? props.onUse({ ...acceptAgentPickerArguments(entry, current), surface }) : false
   }
   const use = (surface: AgentPickerSurface) =>
     mode === 'select' ? handleUse(surface) : footer.current?.launch(surface)
   // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
   const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
-    const current = model.unlisted || (currentModel === model.id && !modelInArguments)
+    const current =
+      !browsing && (model.unlisted || (currentModel === model.id && !modelInArguments))
     return (
       <AgentPickerModelRow
         key={model.id}
         value={model.id}
         label={model.label}
         detail={modelRows.details.get(model.id)}
+        legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={state.modelDisabled}
-        onSelect={() => model.unlisted || pickModel({ kind: 'choice', patch: { model: model.id } })}
+        onSelect={() =>
+          (!browsing && model.unlisted) || pickModel({ kind: 'choice', patch: { model: model.id } })
+        }
       />
     )
   }
@@ -181,8 +175,10 @@ export function AgentLaunchSetupPanel({
   const optionRows = installed && (isSwitcher || !searching) ? state.optionRows : []
   const searchInput = (
     <AgentLaunchSetupSearchInput
-      {...{ entry, autoFocus, catalogPending, searchPlaceholder, searching }}
-      inputRef={searchInputRef}
+      {...{ entry, catalogPending, searching }}
+      autoFocus={props.autoFocus ?? true}
+      searchPlaceholder={props.searchPlaceholder}
+      inputRef={props.searchInputRef}
       disabled={!search && state.modelDisabled}
       value={modelQuery}
       onValueChange={updateModelQuery}
@@ -229,6 +225,7 @@ export function AgentLaunchSetupPanel({
           surface="inline"
           density={density}
           shouldFilter={!search}
+          filter={search ? undefined : agentLaunchSetupModelFilter}
           ref={modelList}
           {...highlight.command}
           onPointerDownCapture={() => {
@@ -272,8 +269,8 @@ export function AgentLaunchSetupPanel({
             }
           }}
         >
-          {searchSlot ? (
-            createPortal(searchInput, searchSlot)
+          {props.searchSlot ? (
+            createPortal(searchInput, props.searchSlot)
           ) : (
             <div className={isSwitcher ? 'shrink-0' : 'shrink-0 px-2 pt-2 pb-1'}>{searchInput}</div>
           )}
@@ -282,7 +279,7 @@ export function AgentLaunchSetupPanel({
               selectedInstanceId={draft.harnessInstanceId}
               disabled={disabled}
               getDraft={getDraft}
-              onDraftChange={onDraftChange}
+              onDraftChange={props.onDraftChange}
             />
           ) : null}
           {!installed && !searching ? (
@@ -322,7 +319,7 @@ export function AgentLaunchSetupPanel({
                     current={search?.current}
                     disabled={disabled}
                     query={modelQuery}
-                    showLegacyTag={isSwitcher}
+                    showLegacyTag
                     onPick={(setup) => {
                       const close = takeEnterPick()
                       if (!close) {
@@ -332,7 +329,7 @@ export function AgentLaunchSetupPanel({
                     }}
                     onPickAgent={(candidate) => {
                       const close = takeEnterPick()
-                      if (!close) {
+                      if (!close || props.browseOnTab) {
                         updateModelQuery('')
                       }
                       search?.onPickAgent(candidate, close)
@@ -346,6 +343,21 @@ export function AgentLaunchSetupPanel({
                       modelInArguments={modelInArguments}
                       onSelect={pickModel}
                     />
+                    {!hasModels &&
+                    !catalogPending &&
+                    installed &&
+                    !searching &&
+                    props.browseOnTab ? (
+                      <AgentPickerModelRow
+                        value={`${entry.agent}-default`}
+                        label={t('agentPicker.useAgentDefault', '{{agent}} default', {
+                          agent: entry.label
+                        })}
+                        current={!browsing && !currentModel}
+                        disabled={state.modelDisabled}
+                        onSelect={() => pickModel({ kind: 'choice', patch: {} })}
+                      />
+                    ) : null}
                     {[
                       ...modelRows.rows.map(renderModelRow),
                       ...modelRows.legacyRows.map(renderModelRow),
@@ -379,19 +391,19 @@ export function AgentLaunchSetupPanel({
           searching,
           disabled,
           isSwitcher,
-          effortSlot,
+          effortSlot: props.effortSlot,
           density,
           choices,
           choiceList,
           modelList,
           footer,
-          terminalBlocked,
+          terminalBlocked: props.terminalBlocked,
           editDraft,
           getDraft,
-          onUse
+          onUse: props.onUse
         }}
       >
-        {children}
+        {props.children}
       </AgentLaunchSetupFooterSection>
     </div>
   )

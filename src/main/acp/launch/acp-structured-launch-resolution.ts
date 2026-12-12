@@ -26,7 +26,6 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
-import * as visualsEnv from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type * as contract from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
@@ -37,9 +36,9 @@ import * as skillRoots from './acp-structured-launch-skill-roots'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
 import { noteManagedServerUse } from '../../node-runtime/managed-runtime-release'
 import {
-  acpInstructionsLaunchFields,
   acpInstructionsWithVisuals,
-  visualsByInstructions
+  acpVisualsLaunch,
+  canLoadAcpVisuals
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
 import type { AcpStructuredLaunch } from './acp-structured-launch-types'
@@ -177,7 +176,7 @@ export function acpStructuredLaunchPart(
     } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
     const cwd = await basis.launchDirectory()
-    const visuals = spec.skillRoots || visualsByInstructions(spec) ? await basis.visuals() : null
+    const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
     const linked = await basis.linkedSkills()
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
@@ -244,8 +243,10 @@ export function acpStructuredLaunchPart(
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
+    const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
+    const { cliDirs: additionalDirs } = visualsPack
     const args = [
-      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model }),
+      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
       ...userArgs,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])
@@ -262,7 +263,7 @@ export function acpStructuredLaunchPart(
         args: [...prefixArgs, ...args],
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
-        ...acpInstructionsLaunchFields(instructions),
+        ...visualsPack.fields,
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
@@ -290,17 +291,12 @@ export function acpStructuredLaunchPart(
       },
       env: launchMcp.withDirectBridgedMcpEnv(
         spec,
-        visualsEnv.withNativeChatVisualsEnv(
-          withSessionMcpToolsEnv(launched.env, tools),
-          visualsLoaded
-        )
+        visualsPack.applyEnv(withSessionMcpToolsEnv(launched.env, tools))
       ),
       inheritedEnvToDelete: [
         ...launched.envToDelete,
         ...launchMcp.directBridgedMcpEnvToDelete(spec),
-        // An inherited scratch directory belongs to a different chat.
-        ...(visualsLoaded ? [] : [visualsEnv.NATIVE_CHAT_SCRATCH_DIR_ENV]),
-        visualsEnv.LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+        ...visualsPack.envToDelete
       ]
     }
   })

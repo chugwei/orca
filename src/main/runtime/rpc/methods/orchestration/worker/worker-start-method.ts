@@ -96,13 +96,12 @@ async function executeSingleWorkerStart(
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
       : undefined
-  const prepared = await prepareWorkerStart(
-    checked ? { ...startParams, origin: checked.origin } : startParams,
-    ctx,
-    startFollowUp
-  )
   const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
-    prepared
+    await prepareWorkerStart(
+      checked ? { ...startParams, origin: checked.origin } : startParams,
+      ctx,
+      startFollowUp
+    )
   const db = runtime.getOrchestrationDb()
   const { linkedParams, withLink } = prepareWorkerQuestionLink(
     db,
@@ -290,13 +289,20 @@ export async function prepareWorkerStart(
         )
       }
     })
-    const { delivery, worktreeId, reopen, retainedChat, earlierWork, ...launchPlacement } =
-      placement
+    const {
+      delivery,
+      worktreeId,
+      reopen,
+      reopensTerminal,
+      retainedChat,
+      earlierWork,
+      ...launchPlacement
+    } = placement
     const spec = [params.spec, delivery === 'started_fresh' ? earlierWork : undefined]
       .filter(Boolean)
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, retainedChat, earlierWork }
+    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
@@ -307,6 +313,5 @@ export async function prepareWorkerStart(
   return { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun }
 }
 
-function warnItemNote(error: unknown): void {
-  console.warn('[orchestration] item fallback note failed', error)
-}
+const warnItemNote = (e: unknown): void =>
+  console.warn('[orchestration] item fallback note failed', e)

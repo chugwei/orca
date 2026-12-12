@@ -1,3 +1,4 @@
+// The agents a bot can run on; its own module so the record and share schemas both read it.
 import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */

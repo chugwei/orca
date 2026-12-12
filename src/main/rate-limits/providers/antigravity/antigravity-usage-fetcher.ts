@@ -19,12 +19,12 @@ import type { NetworkProxySettings } from '../../../../shared/network/network-pr
 import {
   ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_PROBE_ENV,
-  ANTIGRAVITY_USAGE_ARGS,
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
   ANTIGRAVITY_VERSION_ARGS,
   ANTIGRAVITY_VERSION_TIMEOUT_MS,
-  antigravityCommandName
+  antigravityCommandName,
+  antigravityUsageArgsForVersion
 } from './antigravity-usage-command'
 import {
   antigravityUsageCancelled as cancelled,
@@ -47,10 +47,15 @@ import {
 import {
   interpretAntigravityUsageResult,
   isAntigravityUsageUnsupportedForRuntime,
+  markAntigravityUsageRuntimeUnsupported,
   type AgyResult
 } from './antigravity-usage-interpret'
 
-export { interpretAntigravityUsageResult }
+export {
+  interpretAntigravityUsageResult,
+  isAntigravityUsageUnsupportedForRuntime as isAntigravityUsageRuntimeUnsupported,
+  markAntigravityUsageRuntimeUnsupported
+}
 
 export type AntigravityUsageDependencies = {
   /** Injected so tests exercise the classification without spawning agy. */
@@ -187,11 +192,11 @@ async function readAntigravityUsage(
     return cancelled(now())
   }
 
-  let supportedVersion = false
+  let supportedVersion: string | null = null
   let detectedVersion: string | null = null
   if (verifyVersion) {
     const check = await verifyVersion()
-    supportedVersion = check.supported
+    supportedVersion = check.supported ? check.version : null
     detectedVersion = check.version
   } else {
     // WSL runs cannot cheaply stat the guest binary; recheck before spending quota on /usage.
@@ -219,8 +224,10 @@ async function readAntigravityUsage(
     supportedVersion =
       detectedVersion !== null &&
       hasReachedAppVersion(detectedVersion, ANTIGRAVITY_MIN_USAGE_VERSION)
+        ? detectedVersion
+        : null
   }
-  if (!supportedVersion) {
+  if (supportedVersion === null) {
     return unavailable(
       detectedVersion
         ? `Antigravity usage needs agy ${ANTIGRAVITY_MIN_USAGE_VERSION} or newer (found ${detectedVersion}). Update the agy CLI to show quota in the status bar.`
@@ -230,6 +237,9 @@ async function readAntigravityUsage(
     )
   }
 
-  const result = await run(ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_USAGE_TIMEOUT_MS)
+  const result = await run(
+    antigravityUsageArgsForVersion(supportedVersion),
+    ANTIGRAVITY_USAGE_TIMEOUT_MS
+  )
   return interpretAntigravityUsageResult(result, runtimeKey, now, options.signal)
 }

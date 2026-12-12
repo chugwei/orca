@@ -12,6 +12,7 @@ import {
   antigravityUsageUnavailable as unavailable
 } from './antigravity-usage-credential-gate'
 import {
+  ANTIGRAVITY_NO_QUOTA_REASON,
   ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
   buildMissingAntigravityReadingResult,
   stderrShowsInteractiveSignIn
@@ -33,6 +34,10 @@ export type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'time
 
 export function isAntigravityUsageUnsupportedForRuntime(runtimeKey: string): boolean {
   return unsupportedUsageRuntimes.has(runtimeKey)
+}
+
+export function markAntigravityUsageRuntimeUnsupported(runtimeKey: string): void {
+  unsupportedUsageRuntimes.add(runtimeKey)
 }
 
 export function interpretAntigravityUsageResult(
@@ -69,11 +74,7 @@ export function interpretAntigravityUsageResult(
   }
 
   if (reading.buckets.length === 0) {
-    return unavailable(
-      'Antigravity usage is not available. agy reported no quota for this account.',
-      'usage-unavailable',
-      now()
-    )
+    return unavailable(ANTIGRAVITY_NO_QUOTA_REASON, 'usage-unavailable', now())
   }
 
   return projectAntigravityUsageLimits(reading, now())

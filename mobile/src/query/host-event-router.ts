@@ -7,6 +7,7 @@ import {
 } from '../transport/connection/shared-client-events'
 import type { HostQuerySignal, HostSignalEvent } from './host-query'
 import { hostScopeKey, type HostQueryKey } from './host-query-key'
+import { invalidateHostSettingsCache } from './host-settings-query'
 
 function signalOf(query: Query): HostQuerySignal | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hostQueryOptions writes `signal` from the family's HostQuerySignal.
@@ -167,9 +168,15 @@ function startHostEventRouter(
 
   const onEvent = (event: SharedClientEvent): void => {
     if (event.type === 'ready') {
-      // Skip blind catch-up invalidation when the host replayed every missed event via cursor.
+      const resumed =
+        'replayed' in event && 'replayStatus' in event && event.replayStatus === 'resumed'
+      // Events are not queued while disconnected or between a stream's end and its reopen,
+      // unless the host replayed every missed event via cursor.
+      if (!('joined' in event) && !resumed) {
+        invalidateHostSettingsCache(client)
+      }
       if ('replayed' in event) {
-        if (!('replayStatus' in event) || event.replayStatus !== 'resumed') {
+        if (!resumed) {
           onReplayedReady(readyAt)
         }
       } else if (readyAt === 0) {
@@ -181,9 +188,13 @@ function startHostEventRouter(
       return
     }
     if (event.type === 'end' || event.type === 'error') {
+      invalidateHostSettingsCache(client)
       // The shared stream opens again by itself; its next ready re-reads what was missed.
       setReady(false)
       return
+    }
+    if (event.type === 'settingsChanged') {
+      invalidateHostSettingsCache(client)
     }
     const signalled: HostSignalEvent = event
     const named = (signal: HostQuerySignal, query: Query): boolean =>

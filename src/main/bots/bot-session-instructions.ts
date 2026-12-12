@@ -65,6 +65,7 @@ export async function botSessionInstructions(
           recorded: record.instructionsKey ?? null,
           rebuilt: record.instructionsEachStart
         },
+        record.providerHandleChain.length > 0,
         bot.orchestration
       )
     }

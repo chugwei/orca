@@ -1,3 +1,4 @@
+import type { AntigravityInstanceConfig } from '../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import type {
   ProviderRateLimits,
   UsageReadingAccount
@@ -47,6 +48,10 @@ export type KimiHomeResolver = () => Promise<KimiHomeResolution>
 export type ClaudeAuthPreparationResolver = (
   target?: ClaudeAccountSelectionTarget
 ) => Promise<ClaudeRuntimeAuthPreparation>
+export type AntigravityInstancesResolver = () => {
+  instances: Record<string, AntigravityInstanceConfig>
+  stateDirectory: string
+}
 
 export type OpenCodeGoRateLimitConfig = {
   sessionCookie: string
