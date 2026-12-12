@@ -7,6 +7,7 @@ import {
   queuedPickApprovalRefusal,
   queuedPickPermissionMode
 } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
+import { toOptionalAntigravityInstanceId } from '../../../../../../shared/agent-accounts/antigravity/antigravity-instance-types'
 import { AT_REST_COMMANDS_READ_BUDGET_MS } from '../../../../../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { foundAgentSessionRecord } from '../../../../agent-session/records/agent-session-record-founding'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -16,13 +17,22 @@ export async function readPickedAgentCommands(
   host: StructuredAgentSessionHost,
   runtime: Pick<OrcaRuntimeService, 'resolveStructuredAgentAccountHome'>,
   sessionId: string,
-  { agent, permissionMode }: Pick<StructuredAgentSessionTargetSelection, 'agent' | 'permissionMode'>
+  {
+    agent,
+    harnessInstanceId,
+    permissionMode
+  }: Pick<StructuredAgentSessionTargetSelection, 'agent' | 'harnessInstanceId' | 'permissionMode'>
 ): Promise<AgentSessionCommandsResult> {
   const record = host.deps.store.getRecord(sessionId)
   if (!record) {
     return {}
   }
-  if (record.provider === agent) {
+  const nextInstanceId =
+    agent === 'antigravity' ? toOptionalAntigravityInstanceId(harnessInstanceId) : undefined
+  if (
+    record.provider === agent &&
+    toOptionalAntigravityInstanceId(record.harnessInstanceId) === nextInstanceId
+  ) {
     const reply = await host.readCommands(sessionId, true)
     return host.sessionAgent(sessionId) === agent ? reply : {}
   }
@@ -42,6 +52,7 @@ export async function readPickedAgentCommands(
     accountHome = await runtime.resolveStructuredAgentAccountHome(agent, 'catalog', {
       location,
       launchDirectory,
+      ...(nextInstanceId ? { harnessInstanceId: nextInstanceId } : {}),
       permissionMode: queuedPickPermissionMode(agent, permissionMode, record.permissionMode)
     })
   } catch {
@@ -49,7 +60,14 @@ export async function readPickedAgentCommands(
     return {}
   }
   const picked = foundAgentSessionRecord(
-    { sessionId, location, launchDirectory, provider: agent, accountHome },
+    {
+      sessionId,
+      location,
+      launchDirectory,
+      provider: agent,
+      ...(nextInstanceId ? { harnessInstanceId: nextInstanceId } : {}),
+      accountHome
+    },
     { claimKeyId: record.lease.claimKeyId, now: record.updatedAt }
   )
   const commands = catalog.settled

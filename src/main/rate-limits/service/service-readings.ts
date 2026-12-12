@@ -10,9 +10,22 @@ import {
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import type { InternalRateLimitState } from './service-types'
 import { RateLimitServiceState } from './service-state'
+import type { AntigravityInstancesHost } from './service-antigravity-instances-refresh'
 
 export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   protected readingsStore: UsageReadingsStore | null = null
+
+  protected antigravityInstancesHost = (): AntigravityInstancesHost => ({
+    getResolver: () => this.antigravityInstancesResolver,
+    getInstances: () => this.antigravityInstances,
+    setInstances: (next) => {
+      this.antigravityInstances = next
+    },
+    abortControllers: this.antigravityInstanceAbortControllers,
+    generations: this.antigravityInstanceFetchGenerations,
+    getNetworkProxySettings: () => this.networkProxySettingsResolver?.(),
+    pushToRenderer: () => this.pushToRenderer()
+  })
 
   setReadingsStore(store: UsageReadingsStore | null): void {
     this.readingsStore = store

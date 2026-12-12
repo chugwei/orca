@@ -308,6 +308,9 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
 
   refreshAntigravityInstance = (instanceId: string) => this.refreshAntigravityInstances(instanceId)
   refreshAntigravityInstances = (instanceId?: string): Promise<RateLimitState> =>
-    refreshHostAntigravityInstances(this as never, instanceId).then(() => this.getState())
-  reconcileAntigravityInstances = (): void => reconcileHostAntigravityInstances(this as never)
+    refreshHostAntigravityInstances(this.antigravityInstancesHost(), instanceId).then(() =>
+      this.getState()
+    )
+  reconcileAntigravityInstances = (): void =>
+    reconcileHostAntigravityInstances(this.antigravityInstancesHost())
 }

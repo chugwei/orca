@@ -8,16 +8,17 @@ import {
 } from './antigravity-instances-usage'
 
 export type AntigravityInstancesHost = {
-  antigravityInstancesResolver:
+  getResolver: () =>
     | (() => {
         instances: Record<string, AntigravityInstanceConfig>
         stateDirectory: string
       })
     | null
-  antigravityInstances: Record<string, AntigravityInstanceUsage>
-  antigravityInstanceAbortControllers: Map<string, AbortController>
-  antigravityInstanceFetchGenerations: Map<string, number>
-  networkProxySettingsResolver: (() => NetworkProxySettings) | null
+  getInstances: () => Record<string, AntigravityInstanceUsage>
+  setInstances: (next: Record<string, AntigravityInstanceUsage>) => void
+  abortControllers: Map<string, AbortController>
+  generations: Map<string, number>
+  getNetworkProxySettings: () => NetworkProxySettings | undefined
   pushToRenderer: () => void
 }
 
@@ -27,41 +28,43 @@ export async function refreshHostAntigravityInstances(
 ): Promise<void> {
   await refreshAntigravityInstancesInHost({
     instanceId,
-    resolver: host.antigravityInstancesResolver,
+    resolver: host.getResolver(),
     fetchOne: (instanceConfig, stateDirectory) =>
       runAntigravityInstanceUsageFetch({
         instanceConfig,
         stateDirectory,
-        abortControllers: host.antigravityInstanceAbortControllers,
-        generations: host.antigravityInstanceFetchGenerations,
-        getPrevious: (id) => host.antigravityInstances[id],
-        isCurrentInstance: (id) => Boolean(host.antigravityInstancesResolver?.()?.instances[id]),
+        abortControllers: host.abortControllers,
+        generations: host.generations,
+        getPrevious: (id) => host.getInstances()[id],
+        isCurrentInstance: (id) => Boolean(host.getResolver()?.()?.instances[id]),
         applyUsage: (id, usage) => {
-          host.antigravityInstances = { ...host.antigravityInstances, [id]: usage }
+          host.setInstances({ ...host.getInstances(), [id]: usage })
           host.pushToRenderer()
         },
-        networkProxySettings: host.networkProxySettingsResolver?.()
+        networkProxySettings: host.getNetworkProxySettings()
       })
   })
 }
 
 export function abortHostAntigravityInstances(host: AntigravityInstancesHost): void {
-  for (const controller of host.antigravityInstanceAbortControllers.values()) {
+  for (const controller of host.abortControllers.values()) {
     controller.abort()
   }
-  host.antigravityInstanceAbortControllers.clear()
+  host.abortControllers.clear()
 }
 
 export function reconcileHostAntigravityInstances(host: AntigravityInstancesHost): void {
-  const resolved = host.antigravityInstancesResolver?.()
+  const resolved = host.getResolver()?.()
   if (!resolved) {
     return
   }
-  host.antigravityInstances = reconcileAntigravityInstancesRecord(
-    host.antigravityInstances,
-    resolved.instances,
-    host.antigravityInstanceAbortControllers,
-    host.antigravityInstanceFetchGenerations
+  host.setInstances(
+    reconcileAntigravityInstancesRecord(
+      host.getInstances(),
+      resolved.instances,
+      host.abortControllers,
+      host.generations
+    )
   )
   host.pushToRenderer()
 }

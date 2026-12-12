@@ -190,8 +190,9 @@ export function useBotOrchestrationCatalogs(args: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopesKey, target, worktreeId])
 
+  const [now] = useState(() => Date.now())
+
   const instanceChoicesFor = useMemo(() => {
-    const now = Date.now()
     const defaultSession = formatInstanceWindowSummary(antigravityUsage?.session ?? null, now)
 
     const defaultAntigravityLabel = t(
@@ -257,6 +258,7 @@ export function useBotOrchestrationCatalogs(args: {
     antigravityUsage?.session,
     claudeAccounts,
     codexAccounts,
+    now,
     t
   ])
 

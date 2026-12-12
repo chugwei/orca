@@ -279,7 +279,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.publicationStopped = true
     this.usagePublication.clear()
     this.abortActiveFetchCycle()
-    abortHostAntigravityInstances(this as never)
+    abortHostAntigravityInstances(this.antigravityInstancesHost())
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()
     this.inactiveCodexFetching.clear()

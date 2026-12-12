@@ -4,6 +4,7 @@ import {
   agentSessionAccountHomePath,
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AcpStructuredLaunch } from '../acp/launch/acp-structured-launch-types'
 import { isAntigravityInstanceAccountHome } from './antigravity-instance-home'
 import { syncRefreshedInstanceCredentialsToVault } from './antigravity-instance-credentials'
 
@@ -42,15 +43,12 @@ export function buildAcpSharedServerAuthSignature(
   })
 }
 
-export function sharedLaunchAccountKey(launch: {
-  spec: { launchAccount?: { usedBy?: (launch: never) => boolean; current: () => string | null } }
-  preparedAccount?: { key?: string } | { foreign: true }
-}): string | undefined {
+export function sharedLaunchAccountKey(launch: AcpStructuredLaunch): string | undefined {
   const { launchAccount: account } = launch.spec
   const prepared = launch.preparedAccount
   const foreign = prepared !== undefined && 'foreign' in prepared
   const login = prepared && !('foreign' in prepared) ? prepared : undefined
-  return account?.usedBy?.(launch as never) === false || foreign
+  return account?.usedBy?.(launch) === false || foreign
     ? undefined
     : (login?.key ?? account?.current() ?? undefined)
 }

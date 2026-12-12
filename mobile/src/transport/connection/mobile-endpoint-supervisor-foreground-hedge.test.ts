@@ -99,7 +99,7 @@ describe('foreground relay hedge and direct probe preemption', () => {
     }
   })
 
-  it('keeps a retained relay that answers 450 ms after resume and hedges one silent at 500 ms', async () => {
+  it('keeps a retained relay that answers just before the hedge window and hedges one silent at the deadline', async () => {
     vi.useFakeTimers()
     const codes: (string | undefined)[] = []
     const run = async (answerAtMs: number | null) => {
@@ -123,11 +123,11 @@ describe('foreground relay hedge and direct probe preemption', () => {
         await vi.advanceTimersByTimeAsync(answerAtMs)
         logical.emitInbound(5_000 + answerAtMs)
       }
-      await vi.advanceTimersByTimeAsync(500 - (answerAtMs ?? 0))
+      await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS - (answerAtMs ?? 0))
       supervisor.stop()
       return openRelay.mock.calls.length
     }
-    expect(await run(450)).toBe(0)
+    expect(await run(RELAY_FOREGROUND_HEDGE_MS - 50)).toBe(0)
     expect(codes).not.toContain('relay-hedge-fired')
     expect(await run(null)).toBe(1)
     expect(codes).toContain('relay-hedge-fired')

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AntigravityAccountSummary } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
@@ -222,7 +223,7 @@ export function AntigravityInstancesSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const rawInstances = useAppStore((s) => s.settings?.antigravityInstances)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const localInstanceUsages = useAppStore((s) => s.rateLimits.antigravityInstances)
   const [remoteUsages, setRemoteUsages] = useState<Record<string, AntigravityInstanceUsage>>({})
   const [refreshingIds, setRefreshingIds] = useState<ReadonlySet<string>>(() => new Set())
